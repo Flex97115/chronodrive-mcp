@@ -30,7 +30,8 @@ TOKEN_MARGIN = 300  # re-login when the token has less than 5 minutes left
 CONFIG_KEYS = ("API_AUTH_CLIENT_ID", "API_AUTH_DOMAIN", "DOMAIN", "CHR_API_CUSTOMERS_APIKEY",
                "CHR_API_PRODUCTS_APIKEY", "CHR_API_CARTS_APIKEY")
 API_KEYS = {"customers": "CHR_API_CUSTOMERS_APIKEY", "products": "CHR_API_PRODUCTS_APIKEY",
-            "carts": "CHR_API_CARTS_APIKEY"}
+            "carts": "CHR_API_CARTS_APIKEY", "sites": "CHR_API_SITES_APIKEY", "cities": "CHR_API_CITIES_APIKEY"}
+OPTIONAL_KEYS = ("CHR_API_SITES_APIKEY", "CHR_API_CITIES_APIKEY")  # only needed to choose a store
 
 # (method, path pattern, api key, needs site headers)
 ALLOWED: tuple[tuple[str, re.Pattern, str, bool], ...] = (
@@ -41,6 +42,9 @@ ALLOWED: tuple[tuple[str, re.Pattern, str, bool], ...] = (
     ("GET", re.compile(r"/v1/products"), "products", True),
     ("GET", re.compile(r"/v1/products/[0-9]{1,12}"), "products", True),
     ("POST", re.compile(r"/v1/carts/[0-9a-f-]{36}/items"), "carts", True),
+    ("GET", re.compile(r"/v1/cities"), "cities", False),
+    ("GET", re.compile(r"/v1/sites"), "sites", False),
+    ("GET", re.compile(r"/v1/sites/[0-9]{1,6}"), "sites", False),
 )
 
 Transport = Callable[[str, str, dict[str, str], bytes | None], tuple[int, dict, object]]
@@ -138,6 +142,9 @@ class Client:
         if status != 200 or not isinstance(html, str):
             raise ChronodriveError(f"Page d'accueil Chronodrive illisible (HTTP {status}).")
         config = {}
+        for key in OPTIONAL_KEYS:
+            m = re.search(r"\b" + key + r"[\"']?\s*:\s*\"([^\"]*)\"", html)
+            config[key] = m.group(1) if m else ""
         for key in CONFIG_KEYS:
             m = re.search(r"\b" + key + r"[\"']?\s*:\s*\"([^\"]*)\"", html)
             if not m or not m.group(1):
@@ -178,7 +185,7 @@ class Client:
             raise AuthError(f"Connexion à Chronodrive refusée (jeton, HTTP {status}).")
         session = {"access_token": token["access_token"],
                    "expires_at": self.clock() + int(token.get("expires_in", 3600)),
-                   "keys": {name: config[key] for name, key in API_KEYS.items()}, "site": None}
+                   "keys": {name: config.get(key, "") for name, key in API_KEYS.items()}, "site": None}
         self._session = session
         me = self._call("GET", "/v1/customers/me", "customers", False, None, None)
         site = me.get("lastVisitedSite") or {}
@@ -268,6 +275,27 @@ class Client:
         if not carts:
             raise ChronodriveError("Panier Chronodrive introuvable.")
         return carts[0]
+
+    def set_site(self, site_id: str, mode: str) -> None:
+        """Use this store and mode from now on (the account on chronodrive.com is not changed)."""
+        self.site_override = (site_id, mode)
+        if self._session is not None:
+            self._session["site"] = {"id": site_id, "mode": mode}
+
+    def current_site(self) -> dict:
+        if self._session is None:
+            self.login()
+        return dict(self._session["site"])
+
+    def cities(self, term: str) -> list[dict]:
+        return list(self._request("GET", "/v1/cities", params={"searchTerm": term}).get("content") or [])
+
+    def sites_near(self, city: str, zip_code: str) -> list[dict]:
+        params = {"nearCityName": city, "nearZipCode": zip_code, "filter": "status:OPENING_SOON|OPEN"}
+        return list(self._request("GET", "/v1/sites", params=params).get("content") or [])
+
+    def site(self, site_id: str) -> dict:
+        return self._request("GET", f"/v1/sites/{site_id}")
 
     def change_quantity(self, cart_id: str, product_id: str, delta: int) -> dict:
         """Chronodrive takes a DELTA (+n adds n, -n removes n), not a target quantity."""

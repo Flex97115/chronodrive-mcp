@@ -8,7 +8,7 @@ HOMEPAGE = (
     '<script>window.__NUXT__={config:{public:{API_AUTH_CLIENT_ID:"client-id-123456789",'
     'API_AUTH_DOMAIN:"connect.chronodrive.com",DOMAIN:"https://www.chronodrive.com",'
     'CHR_API_CUSTOMERS_APIKEY:"key-customers",CHR_API_PRODUCTS_APIKEY:"key-products",'
-    'CHR_API_CARTS_APIKEY:"key-carts"}}}</script>'
+    'CHR_API_CARTS_APIKEY:"key-carts",CHR_API_SITES_APIKEY:"key-sites",CHR_API_CITIES_APIKEY:"key-cities"}}}</script>'
 )
 ME = {"id": "CUSTOMER", "lastVisitedSite": {"id": "9999", "mode": "DRIVE"}, "numberOfOrders": 45}
 
@@ -56,3 +56,16 @@ class FakeChronodrive:
 
     def api_calls(self):
         return [(m, u) for m, u, _, _ in self.calls if u.startswith("https://api.chronodrive.com")]
+
+
+def site(sid, name, city, zip_code, distance, services=("HOME_DELIVERY",)):
+    return {"id": sid, "name": name, "type": "SHOP", "status": "OPEN",
+            "location": {"zipCode": zip_code, "city": city, "address": f"1 rue de {name}", "distance": distance},
+            "supportedServices": [{"type": t} for t in services]}
+
+
+CITIES = {"content": [{"zipCode": "31000", "city": "Toulouse", "latitude": "43.6", "longitude": "1.44"}]}
+SITES = {"content": [site("1034", "Toulouse Lalande", "Toulouse", "31200", 5.2),
+                     site("1016", "Toulouse Basso Cambo", "Toulouse", "31100", 5.5),
+                     site("1099", "Petit drive", "Muret", "31600", 20.0, services=())]}
+

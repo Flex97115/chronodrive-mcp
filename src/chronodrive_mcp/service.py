@@ -4,6 +4,7 @@ Every write goes through cart rules (cart.py): quantities are target totals, nev
 lines, and the last batch can be undone. Nothing here can order, book a slot or pay.
 """
 import datetime as dt
+import json
 import sqlite3
 import uuid
 from collections.abc import Callable
@@ -20,6 +21,7 @@ AVAILABLE = {"HIGH_STOCK", "MEDIUM_STOCK", "LOW_STOCK"}
 MAX_ITEMS = 80
 MAX_QUANTITY = 24
 FEEDBACK_KINDS = ("still_have", "quantity", "never", "alt_ok")
+MODES = {"DRIVE": "Drive (retrait)", "HOME_DELIVERY": "Livraison à domicile"}
 FLAGS = {"isFrench": "français", "isLocal": "local", "isFirstPrice": "premier prix", "isAuchan": "marque distributeur",
          "isSeasonal": "de saison", "isFresh": "frais", "isFrozen": "surgelé"}
 
@@ -61,7 +63,16 @@ class Service:
     def client(self) -> Client:
         if self._client is None:
             self._client = self.client_factory()
+            saved = self._saved_store()
+            if saved:  # the store chosen with set_store wins over configuration and account
+                self._client.set_site(saved["store_id"], saved["mode"])
         return self._client
+
+    def _saved_store(self) -> dict | None:
+        if not self.db_path.exists():
+            return None
+        row = self.db().execute("SELECT value FROM meta WHERE key = 'store'").fetchone()
+        return json.loads(row[0]) if row else None
 
     def db(self) -> sqlite3.Connection:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -112,13 +123,77 @@ class Service:
         db.commit()
         self._publish(db)
         socle = sum(e["status"] == "socle" for e in result)
-        return {"new_orders": new, "habits": result,
+        return {"new_orders": new, "habits": result, "store": self._store_summary(),
                 "message": f"Historique à jour ({new} nouvelle(s) commande(s)) ; {socle} produits habituels."}
 
     def query(self, sql: str) -> dict:
         """Read-only SQL over the local history (views commandes, lignes, produits, retours)."""
         self.db().close()  # creates the views in a database written by an older version
         return run_query(self.db_path, sql)
+
+    # --- store -------------------------------------------------------------------------------------------------
+
+    @staticmethod
+    def _modes(site: dict) -> list[str]:
+        services = {s.get("type") for s in site.get("supportedServices") or [] if isinstance(s, dict)}
+        return ["DRIVE"] + (["HOME_DELIVERY"] if "HOME_DELIVERY" in services else [])
+
+    def list_stores(self, place: str) -> dict:
+        """Stores near a city name or postcode, nearest first, with the modes each offers."""
+        place = place.strip()
+        if not place or len(place) > 80:
+            raise InvalidRequest("Indiquez une ville ou un code postal.")
+        cities = self.client.cities(place)
+        if not cities:
+            return {"stores": [], "message": f"Aucune ville trouvée pour « {place} »."}
+        city = cities[0]
+        stores = []
+        for s in self.client.sites_near(city.get("city", ""), city.get("zipCode", ""))[:10]:
+            loc = s.get("location") or {}
+            stores.append({"store_id": str(s.get("id")), "name": s.get("name"), "address": loc.get("address"),
+                           "zip_code": loc.get("zipCode"), "city": loc.get("city"),
+                           "distance_km": round(float(loc.get("distance") or 0), 1), "modes": self._modes(s)})
+        return {"stores": stores, "near": f"{city.get('city')} ({city.get('zipCode')})",
+                "message": f"{len(stores)} magasin(s) près de {city.get('city')}."}
+
+    def get_store(self) -> dict:
+        saved = self._saved_store()
+        if saved:
+            return {**saved, "source": "choisi",
+                    "message": f"Magasin choisi : {saved['name']}, {MODES[saved['mode']]}."}
+        source = "configuré" if self.client.site_override else "compte"
+        site = self.client.current_site()
+        try:
+            name = self.client.site(site["id"]).get("name")
+        except ChronodriveError:
+            name = None
+        hint = "" if source == "configuré" else (" (dernier magasin enregistré sur le compte : à confirmer avec "
+                                                 "l'utilisateur)")
+        return {"store_id": site["id"], "mode": site["mode"], "name": name, "source": source,
+                "message": f"Magasin {source} : {name or site['id']}, {MODES.get(site['mode'], site['mode'])}{hint}."}
+
+    def set_store(self, store_id: str, mode: str) -> dict:
+        if mode not in MODES:
+            raise InvalidRequest(f"Mode inconnu : {mode!r} (attendu : {', '.join(MODES)}).")
+        if not str(store_id).isdigit() or len(str(store_id)) > 6:
+            raise InvalidRequest("Identifiant de magasin invalide : utilisez list_stores.")
+        site = self.client.site(str(store_id))
+        if mode not in self._modes(site):
+            raise InvalidRequest(f"{site.get('name')} ne propose pas le mode {MODES[mode]}.")
+        choice = {"store_id": str(store_id), "mode": mode, "name": site.get("name")}
+        db = self.db()
+        db.execute("INSERT OR REPLACE INTO meta VALUES ('store', ?)", (json.dumps(choice, ensure_ascii=False),))
+        db.commit()
+        self.client.set_site(choice["store_id"], mode)
+        return {**choice, "message": f"Magasin enregistré : {choice['name']}, {MODES[mode]}. Le panier et le "
+                                     "catalogue sont ceux de ce magasin et de ce mode."}
+
+    def _store_summary(self) -> dict:
+        saved = self._saved_store()
+        if saved:
+            return saved
+        site = self.client.current_site()
+        return {"store_id": site["id"], "mode": site["mode"], "name": None}
 
     # --- catalog -----------------------------------------------------------------------------------------------
 
@@ -188,7 +263,7 @@ class Service:
         return {"lines": [{"product_id": line.product_id, "quantity": line.quantity,
                            "owner": cartlib.owner(line, journal), **labels.get(line.product_id, {})}
                           for line in lines],
-                "stale_agent_lines": stale,
+                "stale_agent_lines": stale, "store": self._store_summary(),
                 "message": f"{len(lines)} produit(s) dans le panier"
                            + (f", dont {len(stale)} ajouté(s) par l'agent il y a plus de 7 jours." if stale else ".")}
 

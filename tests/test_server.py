@@ -27,10 +27,10 @@ def test_tools_and_annotations(server):
     tools = {t.name: t for t in asyncio.run(srv.list_tools())}
     assert set(tools) == {"sync_history", "search_products", "product_alternatives", "get_cart",
                           "set_cart_quantities", "undo_last_cart_change", "record_feedback", "query_history",
-                          "product_details"}
+                          "product_details", "get_store", "list_stores", "set_store"}
     assert "lignes(" in tools["query_history"].description
     for name in ("sync_history", "search_products", "product_alternatives", "get_cart", "query_history",
-                 "product_details"):
+                 "product_details", "get_store", "list_stores"):
         assert tools[name].annotations.read_only_hint is True
     assert tools["set_cart_quantities"].annotations.read_only_hint is False
     assert not any(word in name for name in tools for word in ("order", "checkout", "pay", "slot"))

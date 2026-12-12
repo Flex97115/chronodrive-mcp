@@ -60,7 +60,7 @@ Claude Code : `claude mcp add chronodrive -e CHRONODRIVE_EMAIL=vous@exemple.fr -
 | `CHRONODRIVE_EMAIL` | e-mail du compte |
 | `CHRONODRIVE_PASSWORD_CMD` | **recommandé** : une commande qui affiche le mot de passe (`op read …`, `security find-generic-password -s chronodrive -w`, `pass chronodrive`) |
 | `CHRONODRIVE_PASSWORD` | à défaut, le mot de passe en clair (déconseillé) |
-| `CHRONODRIVE_SITE_ID`, `CHRONODRIVE_SITE_MODE` | **recommandé** : votre magasin et votre mode (`DRIVE`, `HOME_DELIVERY`), comme choisis sur le site. Sans eux, le serveur prend le dernier magasin enregistré sur le compte, qui peut être en retard sur votre choix (le site le garde dans un cookie) : le panier répond alors 400 |
+| `CHRONODRIVE_SITE_ID`, `CHRONODRIVE_SITE_MODE` | facultatif, pour un usage sans conversation (vérification automatique…) : magasin et mode (`DRIVE`, `HOME_DELIVERY`). Sinon, c'est l'agent qui vous fait choisir votre magasin (`list_stores`, `set_store`) et le retient. Par défaut, le dernier magasin enregistré sur le compte, qui peut être en retard sur votre choix sur le site : l'agent vous le fait confirmer |
 | `CHRONODRIVE_STATE_DIR` | historique et session (par défaut `~/.local/state/chronodrive-mcp`, droits 0700) |
 
 Rien n'est envoyé ailleurs que sur chronodrive.com. Votre historique reste sur votre machine (SQLite). Gardez à
@@ -70,6 +70,7 @@ l'esprit que l'agent que vous utilisez lit vos achats pour vous aider (chez Anth
 
 | Outil | Effet |
 |---|---|
+| `get_store`, `list_stores`, `set_store` | votre magasin et votre mode (Drive, Livraison) : l'agent le confirme avec vous, cherche les magasins près d'une ville et **retient votre choix** — vous n'avez jamais besoin d'un identifiant |
 | `sync_history` | récupère les nouvelles commandes et renvoie vos habitudes : `socle` (presque toujours), `rythme_long` (toutes les quelques commandes), quantité habituelle, quantité ambiguë, probablement épuisé, disponibilité |
 | `search_products` | recherche dans le catalogue de votre magasin |
 | `product_alternatives` | remplaçants proposés par Chronodrive pour un produit en rupture |

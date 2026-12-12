@@ -16,6 +16,11 @@ INSTRUCTIONS = """\
 Unofficial Chronodrive helper (not affiliated with Chronodrive). You prepare the user's cart; the USER checks it on
 chronodrive.com and places the order. You cannot order, book a slot or pay: say so if asked.
 
+Store: before the first preparation, get_store. If its source is "compte" (the account's last store, which can lag
+behind the user's choice on the website), confirm it in plain words ("Drive Toulouse Basso Cambo, c'est bien ça ?").
+To change, ask for a city or postcode, list_stores, let the user pick, then set_store: the choice is remembered. The
+user never needs a store id. Switching store or mode (Drive / Livraison) changes the cart and the catalog: say so first.
+
 Typical flow: sync_history, then get_cart (if stale_agent_lines is not empty, ask before adding on top), then:
 - usual items: every habit with status "socle" at usual_quantity; "rythme_long" ones only when due is true;
 - quantity_ambiguous true -> ask the user, do not guess; unavailable or introuvable -> product_alternatives, then ask;
@@ -55,6 +60,26 @@ def build_server(service: Service) -> MCPServer:
         """Fetch new orders (Chronodrive keeps only ~6 months; this server keeps everything) and return the purchase
         habits: status (socle/rythme_long), usual_quantity, quantity_ambiguous, due, available, introuvable."""
         return call(service.sync)
+
+    @server.tool(annotations=read)
+    def get_store() -> dict:
+        """The store and mode in use, with its source: 'choisi' (set_store), 'configuré' (environment) or 'compte'
+        (the account's last store: confirm it with the user)."""
+        return call(service.get_store)
+
+    @server.tool(annotations=read)
+    def list_stores(place: Annotated[str, Field(max_length=80, description="City name or postcode")]) -> dict:
+        """Open Chronodrive stores near a city or postcode, nearest first: store_id, name, address, distance_km,
+        modes (DRIVE, HOME_DELIVERY)."""
+        return call(service.list_stores, place)
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True,
+                                             openWorldHint=False))
+    def set_store(store_id: Annotated[str, Field(pattern=r"^[0-9]{1,6}$")],
+                  mode: Literal["DRIVE", "HOME_DELIVERY"]) -> dict:
+        """Remember the store and mode to use from now on (locally: the account on chronodrive.com is not changed).
+        Only after the user chose it from list_stores; the cart and catalog follow the store and mode."""
+        return call(service.set_store, store_id, mode)
 
     @server.tool(annotations=read)
     def search_products(query: Annotated[str, Field(max_length=120)],
