@@ -1,0 +1,60 @@
+{
+ "page": {
+  "size": 2,
+  "totalElements": 2,
+  "totalPages": 1,
+  "number": 1
+ },
+ "content": [
+  {
+   "id": "100030",
+   "labels": {
+    "productLabel": "Beurre demi-sel",
+    "brandLabel": "MARQUE L",
+    "unitQuantityLabel": "250 g",
+    "ticketLabel": "MARQUE L Beurre demi-sel"
+   },
+   "prices": {
+    "defaultPrice": 2.65,
+    "pricePerUnitMeasure": 5.3
+   },
+   "stock": "HIGH_STOCK",
+   "remainingStock": 40,
+   "maxCartQuantity": 999,
+   "substitutionProducts": [
+    {
+     "id": "100099"
+    }
+   ],
+   "eans": [
+    "0000000000000"
+   ],
+   "isEligible": true
+  },
+  {
+   "id": "100031",
+   "labels": {
+    "productLabel": "Beurre doux",
+    "brandLabel": "MARQUE M",
+    "unitQuantityLabel": "250 g",
+    "ticketLabel": "MARQUE M Beurre doux"
+   },
+   "prices": {
+    "defaultPrice": 2.4,
+    "pricePerUnitMeasure": 4.8
+   },
+   "stock": "LOW_STOCK",
+   "remainingStock": 40,
+   "maxCartQuantity": 999,
+   "substitutionProducts": [
+    {
+     "id": "100099"
+    }
+   ],
+   "eans": [
+    "0000000000000"
+   ],
+   "isEligible": true
+  }
+ ]
+}

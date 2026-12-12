@@ -1,0 +1,65 @@
+{
+ "id": "91000005",
+ "status": "DELIVERED",
+ "createdAt": "2026-11-21T10:00:00Z",
+ "mode": "DRIVE",
+ "customerId": "CUSTOMER",
+ "items": [
+  {
+   "productId": "100001",
+   "quantity": 3,
+   "totalAmount": 6.27,
+   "origin": "WEB|SEARCH",
+   "recipeIds": [],
+   "isGift": false
+  },
+  {
+   "productId": "100002",
+   "quantity": 2,
+   "totalAmount": 4.98,
+   "origin": "WEB|SEARCH",
+   "recipeIds": [],
+   "isGift": false
+  },
+  {
+   "productId": "100003",
+   "quantity": 1,
+   "totalAmount": 2.85,
+   "origin": "WEB|SEARCH",
+   "recipeIds": [],
+   "isGift": false
+  },
+  {
+   "productId": "100004",
+   "quantity": 1,
+   "totalAmount": 2.95,
+   "origin": "WEB|SEARCH",
+   "recipeIds": [],
+   "isGift": false
+  },
+  {
+   "productId": "100005",
+   "quantity": 1,
+   "totalAmount": 3.4,
+   "origin": "WEB|SEARCH",
+   "recipeIds": [],
+   "isGift": false
+  },
+  {
+   "productId": "100006",
+   "quantity": 2,
+   "totalAmount": 3.78,
+   "origin": "WEB|SEARCH",
+   "recipeIds": [],
+   "isGift": false
+  },
+  {
+   "productId": "100011",
+   "quantity": 1,
+   "totalAmount": 8.49,
+   "origin": "WEB|SEARCH",
+   "recipeIds": [],
+   "isGift": false
+  }
+ ]
+}

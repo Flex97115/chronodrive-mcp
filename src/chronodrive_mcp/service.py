@@ -1,0 +1,232 @@
+"""Groceries operations for an agent: sync the history, habits, search, cart reads and target-quantity writes.
+
+Every write goes through cart rules (cart.py): quantities are target totals, never lowered, never on the user's own
+lines, and the last batch can be undone. Nothing here can order, book a slot or pay.
+"""
+import datetime as dt
+import sqlite3
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from chronodrive_mcp import cart as cartlib
+from chronodrive_mcp import habits as habitslib
+from chronodrive_mcp import store
+from chronodrive_mcp.client import ChronodriveError, Client
+
+AVAILABLE = {"HIGH_STOCK", "MEDIUM_STOCK", "LOW_STOCK"}
+MAX_ITEMS = 80
+MAX_QUANTITY = 24
+FEEDBACK_KINDS = ("still_have", "quantity", "never", "alt_ok")
+
+
+class InvalidRequest(ChronodriveError):
+    pass
+
+
+def compact(product: dict) -> dict:
+    labels = product.get("labels") or {}
+    prices = product.get("prices") or {}
+    return {"product_id": str(product.get("id")), "brand": labels.get("brandLabel"),
+            "label": labels.get("productLabel"), "pack": labels.get("unitQuantityLabel"),
+            "price": prices.get("defaultPrice"), "price_per_unit": prices.get("pricePerUnitMeasure"),
+            "available": product.get("stock") in AVAILABLE and product.get("isEligible", True) is not False}
+
+
+def _lines(c: dict) -> list[cartlib.Line]:
+    return [cartlib.Line(str((i.get("product") or {}).get("id")), int(i.get("quantity") or 0))
+            for i in c.get("items") or [] if int(i.get("quantity") or 0) > 0]
+
+
+def _product_id(value) -> str:
+    text = str(value)
+    if not text.isdigit() or len(text) > 12:
+        raise InvalidRequest(f"Identifiant de produit invalide : {text[:20]!r}.")
+    return text
+
+
+@dataclass
+class Service:
+    client_factory: Callable[[], Client]
+    db_path: Path
+    now: Callable[[], dt.datetime] = field(default=lambda: dt.datetime.now(dt.UTC))
+    publish_to: Path | None = None
+    _client: Client | None = None
+
+    @property
+    def client(self) -> Client:
+        if self._client is None:
+            self._client = self.client_factory()
+        return self._client
+
+    def db(self) -> sqlite3.Connection:
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        return store.open_db(self.db_path)
+
+    def _publish(self, db) -> None:
+        if self.publish_to is not None:
+            store.publish(db, self.publish_to)
+
+    # --- history and habits -----------------------------------------------------------------------------------
+
+    def sync(self) -> dict:
+        db = self.db()
+        client = self.client
+        new = 0
+        for order in client.orders(1, 50).get("content") or []:
+            if order.get("status") not in ("DELIVERED", "CANCELED"):
+                continue
+            if db.execute("SELECT 1 FROM orders WHERE id=?", (str(order["id"]),)).fetchone():
+                store.upsert_order(db, order, {})
+                continue
+            store.upsert_order(db, order, client.order(str(order["id"])))
+            new += order["status"] == "DELIVERED"
+        pids = [r[0] for r in db.execute("SELECT DISTINCT product_id FROM order_lines")]
+        for pid in store.missing_products(db, pids):
+            try:
+                store.upsert_product(db, client.product(pid))
+            except ChronodriveError:
+                continue
+        result = []
+        for h in habitslib.compute_habits(db, self.now().date()):
+            if h.status not in ("socle", "rythme_long"):
+                continue
+            entry = {"product_id": h.product_id, "brand": h.brand, "label": h.label, "pack": h.pack,
+                     "status": h.status, "orders_seen": h.orders_seen, "last_bought": h.last_bought.isoformat(),
+                     "median_interval_days": h.median_interval_days, "usual_quantity": h.usual_quantity,
+                     "quantity_ambiguous": h.quantity_ambiguous, "due": h.due, "introuvable": False,
+                     "available": None}
+            if h.status == "socle" or h.due:
+                try:
+                    product = client.product(h.product_id)
+                    store.upsert_product(db, product)
+                    entry["available"] = compact(product)["available"]
+                except ChronodriveError:
+                    entry["introuvable"] = True
+            result.append(entry)
+        db.execute("INSERT OR REPLACE INTO meta VALUES ('last_sync', ?)", (self.now().isoformat(timespec="seconds"),))
+        db.commit()
+        self._publish(db)
+        socle = sum(e["status"] == "socle" for e in result)
+        return {"new_orders": new, "habits": result,
+                "message": f"Historique à jour ({new} nouvelle(s) commande(s)) ; {socle} produits habituels."}
+
+    # --- catalog -----------------------------------------------------------------------------------------------
+
+    def search(self, query: str, limit: int = 5) -> dict:
+        query = query.strip()
+        if not query or len(query) > 120:
+            raise InvalidRequest("Recherche vide ou trop longue (120 caractères au plus).")
+        limit = max(1, min(int(limit), 10))
+        products = self.client.search(query, limit)
+        db = self.db()
+        for p in products:
+            store.upsert_product(db, p)
+        if not products:
+            return {"products": [], "message": f"Aucun produit trouvé pour « {query} »."}
+        return {"products": [compact(p) for p in products], "message": f"{len(products)} produit(s) trouvé(s)."}
+
+    def alternatives(self, product_id: str) -> dict:
+        alts = [p for p in self.client.alternatives(_product_id(product_id)) if compact(p)["available"]]
+        db = self.db()
+        for p in alts:
+            store.upsert_product(db, p)
+        return {"products": [compact(p) for p in alts],
+                "message": f"{len(alts)} alternative(s) disponible(s)." if alts else "Aucune alternative proposée."}
+
+    # --- cart --------------------------------------------------------------------------------------------------
+
+    def _current_cart(self, db):
+        c = self.client.cart()
+        cart_id, lines = str(c["id"]), _lines(c)
+        journal = [cartlib.JournalRow(ci, p, b, a, dt.datetime.fromisoformat(at), batch)
+                   for ci, p, b, a, at, batch in db.execute("SELECT * FROM journal")]
+        if not cartlib.journal_valid(cart_id, lines, journal):
+            db.execute("DELETE FROM journal")
+            db.commit()
+            journal = []
+        return cart_id, lines, journal
+
+    def cart_get(self) -> dict:
+        db = self.db()
+        cart_id, lines, journal = self._current_cart(db)
+        labels = {}
+        for line in lines:
+            row = db.execute("SELECT brand, label, pack FROM products WHERE product_id=?",
+                             (line.product_id,)).fetchone()
+            if row:
+                labels[line.product_id] = {"brand": row[0], "label": row[1], "pack": row[2]}
+        stale = cartlib.stale_agent_lines(journal, lines, self.now())
+        return {"lines": [{"product_id": line.product_id, "quantity": line.quantity,
+                           "owner": cartlib.owner(line, journal), **labels.get(line.product_id, {})}
+                          for line in lines],
+                "stale_agent_lines": stale,
+                "message": f"{len(lines)} produit(s) dans le panier"
+                           + (f", dont {len(stale)} ajouté(s) par l'agent il y a plus de 7 jours." if stale else ".")}
+
+    def cart_set(self, items: list[dict], batch: str | None = None) -> dict:
+        """items: [{product_id, quantity (target total 1-24), reason}]."""
+        if not isinstance(items, list) or not 0 < len(items) <= MAX_ITEMS:
+            raise InvalidRequest(f"Entre 1 et {MAX_ITEMS} produits par appel.")
+        wants = []
+        for i in items:
+            if not isinstance(i, dict):
+                raise InvalidRequest("Chaque produit doit avoir product_id, quantity et reason.")
+            qty = i.get("quantity")
+            if not isinstance(qty, int) or isinstance(qty, bool) or not 1 <= qty <= MAX_QUANTITY:
+                raise InvalidRequest(f"Quantité invalide (1 à {MAX_QUANTITY}) pour {i.get('product_id')}.")
+            wants.append(cartlib.Want(_product_id(i.get("product_id")), qty, str(i.get("reason") or "")[:80]))
+        batch = batch or uuid.uuid4().hex[:12]
+        db = self.db()
+        cart_id, lines, journal = self._current_cart(db)
+        actions = cartlib.plan_add(cart_id, lines, journal, wants)
+        changed = {a.product_id for a in actions}
+        current = {line.product_id: line.quantity for line in lines}
+        unchanged = [{"product_id": w.product_id, "quantity": current.get(w.product_id, 0),
+                      "note": f"déjà {current.get(w.product_id, 0)} dans le panier"}
+                     for w in cartlib.merge_wants(wants) if w.product_id not in changed]
+        applied, failed = [], []
+        at = self.now().isoformat(timespec="seconds")
+        for a in actions:
+            try:
+                answer = (self.client.change_quantity(cart_id, a.product_id, a.delta).get("content") or [{}])[0]
+            except ChronodriveError as e:
+                failed.append({"product_id": a.product_id, "rupture": False, "message": str(e)})
+                continue
+            got = int(answer.get("quantity", a.before))
+            if got != a.before:
+                db.execute("INSERT INTO journal VALUES (?,?,?,?,?,?)",
+                           (cart_id, a.product_id, a.before, got, at, batch))
+            if got >= a.after and answer.get("returnType", "SUCCESS") == "SUCCESS":
+                applied.append({"product_id": a.product_id, "before": a.before, "after": got, "note": a.note})
+            else:
+                failed.append({"product_id": a.product_id, "rupture": True, "before": a.before, "after": got,
+                               "wanted": a.after, "message": f"Stock insuffisant : {got} sur {a.after}."})
+        db.commit()
+        return {"applied": applied, "unchanged": unchanged, "failed": failed,
+                "message": f"{len(applied)} ligne(s) ajoutée(s) ou augmentée(s), {len(failed)} en rupture ou en échec."}
+
+    def cart_undo(self) -> dict:
+        db = self.db()
+        cart_id, lines, journal = self._current_cart(db)
+        undone = []
+        for a in cartlib.plan_undo(cart_id, lines, journal):
+            self.client.change_quantity(cart_id, a.product_id, a.delta)
+            db.execute("DELETE FROM journal WHERE cart_id=? AND product_id=?", (cart_id, a.product_id))
+            undone.append({"product_id": a.product_id, "before": a.before, "after": a.after})
+        db.commit()
+        return {"undone": undone, "message": f"{len(undone)} ligne(s) remise(s) comme avant."}
+
+    def feedback(self, product_id: str, kind: str, value: int | None = None) -> dict:
+        if kind not in FEEDBACK_KINDS:
+            raise InvalidRequest(f"Type de retour inconnu : {kind!r} (attendu : {', '.join(FEEDBACK_KINDS)}).")
+        if value is not None and (not isinstance(value, int) or isinstance(value, bool)
+                                  or not 0 <= value <= MAX_QUANTITY):
+            raise InvalidRequest("Valeur invalide.")
+        db = self.db()
+        db.execute("INSERT INTO feedback VALUES (?,?,?,?)",
+                   (self.now().isoformat(timespec="seconds"), _product_id(product_id), kind, value))
+        db.commit()
+        self._publish(db)
+        return {"message": "C'est noté."}

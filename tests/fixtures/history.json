@@ -1,0 +1,532 @@
+{
+ "orders": [
+  {
+   "id": "91000000",
+   "status": "DELIVERED",
+   "createdAt": "2026-07-18T10:00:00Z",
+   "mode": "DRIVE",
+   "items": [
+    {
+     "productId": "100001",
+     "quantity": 2,
+     "totalAmount": 4.18
+    },
+    {
+     "productId": "100002",
+     "quantity": 2,
+     "totalAmount": 4.98
+    },
+    {
+     "productId": "100003",
+     "quantity": 1,
+     "totalAmount": 2.85
+    },
+    {
+     "productId": "100004",
+     "quantity": 1,
+     "totalAmount": 2.95
+    },
+    {
+     "productId": "100006",
+     "quantity": 2,
+     "totalAmount": 3.78
+    },
+    {
+     "productId": "100007",
+     "quantity": 1,
+     "totalAmount": 4.99
+    },
+    {
+     "productId": "100022",
+     "quantity": 1,
+     "totalAmount": 4.5
+    }
+   ]
+  },
+  {
+   "id": "91000001",
+   "status": "DELIVERED",
+   "createdAt": "2026-08-22T10:00:00Z",
+   "mode": "DRIVE",
+   "items": [
+    {
+     "productId": "100001",
+     "quantity": 1,
+     "totalAmount": 2.09
+    },
+    {
+     "productId": "100002",
+     "quantity": 1,
+     "totalAmount": 2.49
+    },
+    {
+     "productId": "100003",
+     "quantity": 1,
+     "totalAmount": 2.85
+    },
+    {
+     "productId": "100005",
+     "quantity": 1,
+     "totalAmount": 3.4
+    },
+    {
+     "productId": "100006",
+     "quantity": 2,
+     "totalAmount": 3.78
+    },
+    {
+     "productId": "100007",
+     "quantity": 1,
+     "totalAmount": 4.99
+    },
+    {
+     "productId": "100010",
+     "quantity": 3,
+     "totalAmount": 18.9
+    },
+    {
+     "productId": "100022",
+     "quantity": 1,
+     "totalAmount": 4.5
+    }
+   ]
+  },
+  {
+   "id": "91000002",
+   "status": "CANCELED",
+   "createdAt": "2026-09-05T10:00:00Z",
+   "mode": "DRIVE",
+   "items": [
+    {
+     "productId": "100001",
+     "quantity": 2,
+     "totalAmount": 4.18
+    },
+    {
+     "productId": "100020",
+     "quantity": 1,
+     "totalAmount": 7.99
+    }
+   ]
+  },
+  {
+   "id": "91000003",
+   "status": "DELIVERED",
+   "createdAt": "2026-09-05T10:00:00Z",
+   "mode": "DRIVE",
+   "items": [
+    {
+     "productId": "100001",
+     "quantity": 2,
+     "totalAmount": 4.18
+    },
+    {
+     "productId": "100002",
+     "quantity": 2,
+     "totalAmount": 4.98
+    },
+    {
+     "productId": "100004",
+     "quantity": 1,
+     "totalAmount": 2.95
+    },
+    {
+     "productId": "100005",
+     "quantity": 1,
+     "totalAmount": 3.4
+    },
+    {
+     "productId": "100011",
+     "quantity": 1,
+     "totalAmount": 8.49
+    },
+    {
+     "productId": "100020",
+     "quantity": 1,
+     "totalAmount": 7.99
+    }
+   ]
+  },
+  {
+   "id": "91000004",
+   "status": "DELIVERED",
+   "createdAt": "2026-10-10T10:00:00Z",
+   "mode": "DRIVE",
+   "items": [
+    {
+     "productId": "100001",
+     "quantity": 2,
+     "totalAmount": 4.18
+    },
+    {
+     "productId": "100003",
+     "quantity": 1,
+     "totalAmount": 2.85
+    },
+    {
+     "productId": "100004",
+     "quantity": 1,
+     "totalAmount": 2.95
+    },
+    {
+     "productId": "100005",
+     "quantity": 1,
+     "totalAmount": 3.4
+    },
+    {
+     "productId": "100006",
+     "quantity": 2,
+     "totalAmount": 3.78
+    },
+    {
+     "productId": "100007",
+     "quantity": 1,
+     "totalAmount": 4.99
+    },
+    {
+     "productId": "100010",
+     "quantity": 1,
+     "totalAmount": 6.3
+    },
+    {
+     "productId": "100021",
+     "quantity": 1,
+     "totalAmount": 2.99
+    }
+   ]
+  },
+  {
+   "id": "91000005",
+   "status": "DELIVERED",
+   "createdAt": "2026-11-21T10:00:00Z",
+   "mode": "DRIVE",
+   "items": [
+    {
+     "productId": "100001",
+     "quantity": 3,
+     "totalAmount": 6.27
+    },
+    {
+     "productId": "100002",
+     "quantity": 2,
+     "totalAmount": 4.98
+    },
+    {
+     "productId": "100003",
+     "quantity": 1,
+     "totalAmount": 2.85
+    },
+    {
+     "productId": "100004",
+     "quantity": 1,
+     "totalAmount": 2.95
+    },
+    {
+     "productId": "100005",
+     "quantity": 1,
+     "totalAmount": 3.4
+    },
+    {
+     "productId": "100006",
+     "quantity": 2,
+     "totalAmount": 3.78
+    },
+    {
+     "productId": "100011",
+     "quantity": 1,
+     "totalAmount": 8.49
+    }
+   ]
+  }
+ ],
+ "products": {
+  "100001": {
+   "labels": {
+    "productLabel": "Pâtes farfalle",
+    "brandLabel": "MARQUE A",
+    "unitQuantityLabel": "500 g",
+    "ticketLabel": "MARQUE A Pâtes farfalle"
+   },
+   "prices": {
+    "defaultPrice": 2.09,
+    "pricePerUnitMeasure": 4.18
+   },
+   "stock": "HIGH_STOCK",
+   "remainingStock": 40,
+   "maxCartQuantity": 999,
+   "substitutionProducts": [
+    {
+     "id": "100099"
+    }
+   ],
+   "eans": [
+    "0000000000000"
+   ],
+   "isEligible": true
+  },
+  "100002": {
+   "labels": {
+    "productLabel": "Riz long grain",
+    "brandLabel": "MARQUE B",
+    "unitQuantityLabel": "1 kg",
+    "ticketLabel": "MARQUE B Riz long grain"
+   },
+   "prices": {
+    "defaultPrice": 2.49,
+    "pricePerUnitMeasure": 4.98
+   },
+   "stock": "HIGH_STOCK",
+   "remainingStock": 40,
+   "maxCartQuantity": 999,
+   "substitutionProducts": [
+    {
+     "id": "100099"
+    }
+   ],
+   "eans": [
+    "0000000000000"
+   ],
+   "isEligible": true
+  },
+  "100003": {
+   "labels": {
+    "productLabel": "Jambon cuit",
+    "brandLabel": "MARQUE C",
+    "unitQuantityLabel": "4 tranches",
+    "ticketLabel": "MARQUE C Jambon cuit"
+   },
+   "prices": {
+    "defaultPrice": 2.85,
+    "pricePerUnitMeasure": 5.7
+   },
+   "stock": "HIGH_STOCK",
+   "remainingStock": 40,
+   "maxCartQuantity": 999,
+   "substitutionProducts": [
+    {
+     "id": "100099"
+    }
+   ],
+   "eans": [
+    "0000000000000"
+   ],
+   "isEligible": true
+  },
+  "100004": {
+   "labels": {
+    "productLabel": "Brioche tranchée",
+    "brandLabel": "MARQUE D",
+    "unitQuantityLabel": "500 g",
+    "ticketLabel": "MARQUE D Brioche tranchée"
+   },
+   "prices": {
+    "defaultPrice": 2.95,
+    "pricePerUnitMeasure": 5.9
+   },
+   "stock": "HIGH_STOCK",
+   "remainingStock": 40,
+   "maxCartQuantity": 999,
+   "substitutionProducts": [
+    {
+     "id": "100099"
+    }
+   ],
+   "eans": [
+    "0000000000000"
+   ],
+   "isEligible": true
+  },
+  "100005": {
+   "labels": {
+    "productLabel": "Muesli",
+    "brandLabel": "MARQUE E",
+    "unitQuantityLabel": "750 g",
+    "ticketLabel": "MARQUE E Muesli"
+   },
+   "prices": {
+    "defaultPrice": 3.4,
+    "pricePerUnitMeasure": 6.8
+   },
+   "stock": "HIGH_STOCK",
+   "remainingStock": 40,
+   "maxCartQuantity": 999,
+   "substitutionProducts": [
+    {
+     "id": "100099"
+    }
+   ],
+   "eans": [
+    "0000000000000"
+   ],
+   "isEligible": true
+  },
+  "100006": {
+   "labels": {
+    "productLabel": "Crème dessert vanille",
+    "brandLabel": "MARQUE F",
+    "unitQuantityLabel": "4 x 100 g",
+    "ticketLabel": "MARQUE F Crème dessert vanille"
+   },
+   "prices": {
+    "defaultPrice": 1.89,
+    "pricePerUnitMeasure": 3.78
+   },
+   "stock": "HIGH_STOCK",
+   "remainingStock": 40,
+   "maxCartQuantity": 999,
+   "substitutionProducts": [
+    {
+     "id": "100099"
+    }
+   ],
+   "eans": [
+    "0000000000000"
+   ],
+   "isEligible": true
+  },
+  "100007": {
+   "labels": {
+    "productLabel": "Steaks hachés 5%",
+    "brandLabel": "MARQUE G",
+    "unitQuantityLabel": "2 x 125 g",
+    "ticketLabel": "MARQUE G Steaks hachés 5%"
+   },
+   "prices": {
+    "defaultPrice": 4.99,
+    "pricePerUnitMeasure": 9.98
+   },
+   "stock": "HIGH_STOCK",
+   "remainingStock": 40,
+   "maxCartQuantity": 999,
+   "substitutionProducts": [
+    {
+     "id": "100099"
+    }
+   ],
+   "eans": [
+    "0000000000000"
+   ],
+   "isEligible": true
+  },
+  "100010": {
+   "labels": {
+    "productLabel": "Lait demi-écrémé",
+    "brandLabel": "MARQUE H",
+    "unitQuantityLabel": "6 x 1 L",
+    "ticketLabel": "MARQUE H Lait demi-écrémé"
+   },
+   "prices": {
+    "defaultPrice": 6.3,
+    "pricePerUnitMeasure": 12.6
+   },
+   "stock": "HIGH_STOCK",
+   "remainingStock": 40,
+   "maxCartQuantity": 999,
+   "substitutionProducts": [
+    {
+     "id": "100099"
+    }
+   ],
+   "eans": [
+    "0000000000000"
+   ],
+   "isEligible": true
+  },
+  "100011": {
+   "labels": {
+    "productLabel": "Lait demi-écrémé bio",
+    "brandLabel": "MARQUE H",
+    "unitQuantityLabel": "6 x 1 L",
+    "ticketLabel": "MARQUE H Lait demi-écrémé bio"
+   },
+   "prices": {
+    "defaultPrice": 8.49,
+    "pricePerUnitMeasure": 16.98
+   },
+   "stock": "HIGH_STOCK",
+   "remainingStock": 40,
+   "maxCartQuantity": 999,
+   "substitutionProducts": [
+    {
+     "id": "100099"
+    }
+   ],
+   "eans": [
+    "0000000000000"
+   ],
+   "isEligible": true
+  },
+  "100020": {
+   "labels": {
+    "productLabel": "Pavés de saumon",
+    "brandLabel": "MARQUE I",
+    "unitQuantityLabel": "2 x 125 g",
+    "ticketLabel": "MARQUE I Pavés de saumon"
+   },
+   "prices": {
+    "defaultPrice": 7.99,
+    "pricePerUnitMeasure": 15.98
+   },
+   "stock": "HIGH_STOCK",
+   "remainingStock": 40,
+   "maxCartQuantity": 999,
+   "substitutionProducts": [
+    {
+     "id": "100099"
+    }
+   ],
+   "eans": [
+    "0000000000000"
+   ],
+   "isEligible": true
+  },
+  "100021": {
+   "labels": {
+    "productLabel": "Courgettes",
+    "brandLabel": "MARQUE J",
+    "unitQuantityLabel": "1 kg",
+    "ticketLabel": "MARQUE J Courgettes"
+   },
+   "prices": {
+    "defaultPrice": 2.99,
+    "pricePerUnitMeasure": 5.98
+   },
+   "stock": "HIGH_STOCK",
+   "remainingStock": 40,
+   "maxCartQuantity": 999,
+   "substitutionProducts": [
+    {
+     "id": "100099"
+    }
+   ],
+   "eans": [
+    "0000000000000"
+   ],
+   "isEligible": true
+  },
+  "100022": {
+   "labels": {
+    "productLabel": "Glaces vanille",
+    "brandLabel": "MARQUE K",
+    "unitQuantityLabel": "4 x 70 g",
+    "ticketLabel": "MARQUE K Glaces vanille"
+   },
+   "prices": {
+    "defaultPrice": 4.5,
+    "pricePerUnitMeasure": 9.0
+   },
+   "stock": "HIGH_STOCK",
+   "remainingStock": 40,
+   "maxCartQuantity": 999,
+   "substitutionProducts": [
+    {
+     "id": "100099"
+    }
+   ],
+   "eans": [
+    "0000000000000"
+   ],
+   "isEligible": true
+  }
+ }
+}

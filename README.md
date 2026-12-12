@@ -1,0 +1,111 @@
+# chronodrive-mcp
+
+> **Projet non officiel, sans lien avec Chronodrive.** Il utilise l'API interne du site chronodrive.com, comme le
+> fait votre navigateur, avec **votre** compte. Chronodrive peut la modifier à tout moment : une vérification
+> automatique tourne chaque semaine et ouvre une issue si quelque chose a changé.
+
+Un serveur [MCP](https://modelcontextprotocol.io) qui permet à un agent IA (Claude Desktop, Claude Code, ou tout
+client MCP) de **préparer votre panier Chronodrive** :
+
+- il apprend vos **habitudes** à partir de vos commandes passées (ce que vous prenez à chaque fois, à quel rythme,
+  en quelle quantité) et **garde l'historique** au-delà des ~6 mois que conserve le site ;
+- il transforme une **recette** en produits du catalogue de votre magasin ;
+- il remplit votre **vrai panier**, et c'est **vous** qui vérifiez et validez la commande sur le site.
+
+## Ce qu'il ne fera jamais
+
+**Commander, choisir un créneau, payer, utiliser un bon ou un code promo.** Ces appels ne sont pas seulement absents :
+le client refuse tout ce qui n'est pas dans une liste fermée (profil, commandes, produits, lecture du panier,
+quantités), avant même d'atteindre le réseau, et un test le vérifie (`tests/test_allowlist.py`).
+
+Et pour votre panier :
+
+- les quantités demandées sont des **totaux visés**, jamais des ajouts : rien n'est doublé ;
+- l'agent ne **baisse ni ne retire jamais** une ligne que vous avez mise ; une ligne qu'il a ajoutée et que vous
+  modifiez devient la vôtre ;
+- son dernier ajout peut être **annulé** (`undo_last_cart_change`).
+
+Il ne contourne aucune protection (pas de captcha, pas de navigateur automatisé) et respecte un rythme humain :
+**un appel par seconde au plus**, uniquement quand vous le lui demandez.
+
+## Installation
+
+Python 3.11 ou plus récent.
+
+```bash
+uv tool install git+https://github.com/Flex97115/chronodrive-mcp
+# ou : pipx install git+https://github.com/Flex97115/chronodrive-mcp
+```
+
+Configuration de Claude Desktop (`claude_desktop_config.json`) :
+
+```json
+{
+  "mcpServers": {
+    "chronodrive": {
+      "command": "chronodrive-mcp",
+      "env": {
+        "CHRONODRIVE_EMAIL": "vous@exemple.fr",
+        "CHRONODRIVE_PASSWORD_CMD": "op read op://Personnel/Chronodrive/password"
+      }
+    }
+  }
+}
+```
+
+Claude Code : `claude mcp add chronodrive -e CHRONODRIVE_EMAIL=vous@exemple.fr -e CHRONODRIVE_PASSWORD_CMD="…" -- chronodrive-mcp`
+
+| Variable | Rôle |
+|---|---|
+| `CHRONODRIVE_EMAIL` | e-mail du compte |
+| `CHRONODRIVE_PASSWORD_CMD` | **recommandé** : une commande qui affiche le mot de passe (`op read …`, `security find-generic-password -s chronodrive -w`, `pass chronodrive`) |
+| `CHRONODRIVE_PASSWORD` | à défaut, le mot de passe en clair (déconseillé) |
+| `CHRONODRIVE_SITE_ID`, `CHRONODRIVE_SITE_MODE` | facultatif : magasin et mode (`DRIVE`…) ; par défaut, ceux du compte |
+| `CHRONODRIVE_STATE_DIR` | historique et session (par défaut `~/.local/state/chronodrive-mcp`, droits 0700) |
+
+Rien n'est envoyé ailleurs que sur chronodrive.com. Votre historique reste sur votre machine (SQLite). Gardez à
+l'esprit que l'agent que vous utilisez lit vos achats pour vous aider (chez Anthropic pour Claude, par exemple).
+
+## Outils
+
+| Outil | Effet |
+|---|---|
+| `sync_history` | récupère les nouvelles commandes et renvoie vos habitudes : `socle` (presque toujours), `rythme_long` (toutes les quelques commandes), quantité habituelle, quantité ambiguë, probablement épuisé, disponibilité |
+| `search_products` | recherche dans le catalogue de votre magasin |
+| `product_alternatives` | remplaçants proposés par Chronodrive pour un produit en rupture |
+| `get_cart` | lignes du panier, qui les a mises (`user` / `agent`), ajouts anciens de l'agent |
+| `set_cart_quantities` | amène des produits à un **total** visé (jamais à la baisse) |
+| `undo_last_cart_change` | annule le dernier ajout de l'agent |
+| `record_feedback` | retient vos réponses (« j'en ai encore », « prends-en 3 », « plus jamais ») |
+
+Le serveur donne à l'agent des consignes : demander avant d'ajouter les produits de base d'une recette (sel, huile,
+épices…), demander quand une quantité est ambiguë, proposer une alternative plutôt que l'ajouter en douce, et
+rappeler que c'est vous qui commandez.
+
+Exemple : « Prépare les courses de la semaine et ajoute de quoi faire ce curry pour 4 : *lien* ».
+
+## Vérification hebdomadaire
+
+`.github/workflows/weekly-check.yml` se connecte chaque lundi avec un **compte de test dédié** (panier vide, aucune
+commande), vérifie que la configuration du site, la connexion, l'historique, la recherche et le panier répondent
+toujours avec les champs attendus, puis ajoute et retire un produit. En cas d'échec, une issue est ouverte (ou
+complétée) avec l'étape et les champs qui ont changé ; elle est fermée quand tout repasse au vert.
+
+En local : `chronodrive-mcp check` (lecture seule) ou `chronodrive-mcp check --roundtrip "eau minérale"` (compte de
+test au panier vide uniquement : il refuse sinon).
+
+## Développement
+
+```bash
+uv run --python 3.11 --with-editable . --with pytest --with ruff pytest -q
+uv run --with ruff ruff check .
+```
+
+Les tests n'appellent jamais Chronodrive : ils utilisent un faux serveur et des données **inventées**. Les notes sur
+l'API sont dans [`docs/api-notes.md`](docs/api-notes.md).
+
+## English summary
+
+Unofficial MCP server (not affiliated with Chronodrive) that lets an AI agent prepare a Chronodrive grocery cart
+from your purchase habits and recipes. It **cannot order, book a slot or pay** (closed allow-list, tested); it uses
+target quantities, never lowers your own cart lines, and keeps your history locally. MIT licensed.

@@ -1,0 +1,13 @@
+{
+ "content": [
+  {
+   "productId": "100001",
+   "quantity": 1,
+   "wishedQuantity": 1,
+   "remainingStock": 39,
+   "requestedCompleteAnimation": false,
+   "requestedQuantity": 1,
+   "returnType": "SUCCESS"
+  }
+ ]
+}

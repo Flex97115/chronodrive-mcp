@@ -1,0 +1,51 @@
+# Weekly contract check against the live site with a dedicated TEST account (empty cart, never any order).
+# Secrets: CHRONODRIVE_TEST_EMAIL, CHRONODRIVE_TEST_PASSWORD (repository secrets; not exposed to forks' pull requests).
+# On failure: opens an issue labelled "site-change", or comments the open one; on success: closes it.
+name: Weekly check
+on:
+  schedule:
+    - cron: "17 6 * * 1"   # Mondays 06:17 UTC
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency: weekly-check
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+      - name: Contract check
+        id: check
+        continue-on-error: true
+        env:
+          CHRONODRIVE_EMAIL: ${{ secrets.CHRONODRIVE_TEST_EMAIL }}
+          CHRONODRIVE_PASSWORD: ${{ secrets.CHRONODRIVE_TEST_PASSWORD }}
+          CHRONODRIVE_STATE_DIR: ${{ runner.temp }}/state
+        run: uv run -q --python 3.12 --with-editable . chronodrive-mcp check --roundtrip "eau minérale" --report report.md
+      - name: Open or update the issue
+        if: steps.check.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create site-change --color D93F0B --description "Chronodrive a changé" 2>/dev/null || true
+          printf '\n[Exécution](%s)\n' "$RUN_URL" >> report.md
+          open=$(gh issue list --label site-change --state open --json number --jq '.[0].number')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body-file report.md
+          else
+            gh issue create --title "Vérification hebdomadaire : le site Chronodrive a changé" \
+              --label site-change --body-file report.md
+          fi
+          exit 1
+      - name: Close the issue when green again
+        if: steps.check.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for n in $(gh issue list --label site-change --state open --json number --jq '.[].number'); do
+            gh issue close "$n" --comment "La vérification du $(date -u +%F) repasse au vert."
+          done

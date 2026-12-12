@@ -1,0 +1,66 @@
+import sqlite3
+import stat
+
+from chronodrive_mcp import store
+from tests.fakes import fixture
+
+
+def order(i: int, status: str = "DELIVERED"):
+    return {"id": f"9{i:07d}", "status": status, "createdAt": f"2026-0{i}-01T10:00:00Z", "mode": "DRIVE",
+            "site": {"id": "9999", "name": "Drive Exemple"}, "amounts": {"totalOrderAmount": 100.0 + i}}
+
+
+def detail(i: int):
+    return {"items": [{"productId": "100001", "quantity": 2, "totalAmount": 4.18},
+                      {"productId": str(100 + i), "quantity": 1, "totalAmount": 1.0}]}
+
+
+def test_upsert_idempotent(tmp_path):
+    db = store.open_db(tmp_path / "courses.db")
+    assert store.upsert_order(db, order(1), detail(1)) is True
+    assert store.upsert_order(db, order(1), detail(1)) is False
+    assert db.execute("SELECT count(*) FROM orders").fetchone()[0] == 1
+    assert db.execute("SELECT count(*) FROM order_lines").fetchone()[0] == 2
+
+
+def test_history_survives_server_window(tmp_path):
+    db = store.open_db(tmp_path / "courses.db")
+    for i in range(1, 7):
+        store.upsert_order(db, order(i), detail(i))
+    for i in range(4, 7):  # Chronodrive now only returns the latest three
+        store.upsert_order(db, order(i), detail(i))
+    assert db.execute("SELECT count(*) FROM orders").fetchone()[0] == 6
+
+
+def test_order_from_api_fixture(tmp_path):
+    db = store.open_db(tmp_path / "courses.db")
+    listing = fixture("orders.json")["content"][0]
+    store.upsert_order(db, listing, fixture("order_detail.json"))
+    row = db.execute("SELECT status, mode, total FROM orders").fetchone()
+    assert row[0] == "DELIVERED" and row[1] == "DRIVE" and row[2] > 0
+    assert db.execute("SELECT count(*) FROM order_lines").fetchone()[0] == 7
+
+
+def test_upsert_product_from_search_fixture(tmp_path):
+    db = store.open_db(tmp_path / "courses.db")
+    product = fixture("search.json")["content"][0]
+    store.upsert_product(db, product)
+    row = db.execute("SELECT brand, label, pack, price FROM products WHERE product_id=?", (product["id"],)).fetchone()
+    assert row == ("MARQUE L", "Beurre demi-sel", "250 g", 2.65)
+    assert store.missing_products(db, [product["id"], "999"]) == ["999"]
+
+
+def test_publish_excludes_journal_and_is_atomic(tmp_path):
+    db = store.open_db(tmp_path / "courses.db")
+    store.upsert_order(db, order(1), detail(1))
+    db.execute("INSERT INTO journal VALUES ('c', '100001', 1, 3, '2026-12-12T10:00:00', 'b1')")
+    db.commit()
+    dest = tmp_path / "pub" / "courses.db"
+    dest.parent.mkdir()
+    store.publish(db, dest)
+    assert stat.S_IMODE(dest.stat().st_mode) == 0o640
+    assert not list(dest.parent.glob("*.tmp"))
+    pub = sqlite3.connect(dest)
+    tables = {r[0] for r in pub.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert "journal" not in tables and {"orders", "order_lines", "products", "feedback"} <= tables
+    assert pub.execute("SELECT count(*) FROM orders").fetchone()[0] == 1

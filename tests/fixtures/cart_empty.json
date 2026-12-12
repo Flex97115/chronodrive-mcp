@@ -1,0 +1,17 @@
+{
+ "content": [
+  {
+   "id": "00000000-0000-4000-8000-000000000001",
+   "items": [],
+   "amounts": {
+    "totalCartAmount": 0
+   },
+   "recipes": [],
+   "coupons": {
+    "content": []
+   },
+   "hasUnavailableProducts": false,
+   "isOrdered": false
+  }
+ ]
+}

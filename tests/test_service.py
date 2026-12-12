@@ -1,0 +1,120 @@
+import datetime as dt
+import sqlite3
+
+import pytest
+
+from chronodrive_mcp.client import AuthError
+from chronodrive_mcp.service import InvalidRequest
+from tests.world import NOW, World
+
+
+@pytest.fixture
+def world(tmp_path):
+    return World(tmp_path)
+
+
+def db(world):
+    return sqlite3.connect(world.service.db_path)
+
+
+def test_sync_stores_history(world):
+    result = world.service.sync()
+    assert result["new_orders"] == 5
+    pasta = next(h for h in result["habits"] if h["product_id"] == "100001")
+    assert pasta["status"] == "socle" and pasta["usual_quantity"] == 2 and pasta["available"] is True
+    assert db(world).execute("SELECT count(*) FROM orders").fetchone()[0] == 6
+    assert world.service.sync()["new_orders"] == 0
+
+
+def test_missing_product_reported_introuvable(world):
+    world.missing.add("100001")
+    world.service.sync()
+    pasta = next(h for h in world.service.sync()["habits"] if h["product_id"] == "100001")
+    assert pasta["introuvable"] is True
+
+
+def test_search_empty_returns_message(world):
+    world.search_results = {"content": [], "page": {"totalElements": 0}}
+    result = world.service.search("zzz", 5)
+    assert result["products"] == [] and result["message"] == "Aucun produit trouvé pour « zzz »."
+
+
+def test_search_returns_compact_products(world):
+    first, second = world.service.search("beurre", 5)["products"]
+    assert (first["brand"], first["pack"], first["price"], first["available"]) == ("MARQUE L", "250 g", 2.65, True)
+    assert second["available"] is True  # LOW_STOCK is still available
+
+
+@pytest.mark.parametrize("items", [
+    [{"product_id": "100001", "quantity": 500, "reason": "x"}],
+    [{"product_id": "100001", "quantity": 1, "reason": "x"}] * 300,
+    [{"product_id": "../../etc", "quantity": 1, "reason": "x"}],
+    [{"product_id": "100001", "quantity": True, "reason": "x"}],
+    [],
+])
+def test_invalid_cart_requests_refused(world, items):
+    with pytest.raises(InvalidRequest):
+        world.service.cart_set(items)
+    assert world.fake.api_calls() == []
+
+
+def test_cart_set_target_totals(world):
+    world.cart_lines = {"100011": 1}  # the user put one pack of milk
+    result = world.service.cart_set([
+        {"product_id": "100001", "quantity": 2, "reason": "habituel"},
+        {"product_id": "100011", "quantity": 2, "reason": "habituel"},
+        {"product_id": "100002", "quantity": 1, "reason": "habituel"},
+        {"product_id": "100002", "quantity": 1, "reason": "curry pour 4"}], batch="b1")
+    assert world.cart_lines == {"100011": 2, "100001": 2, "100002": 2}
+    assert "1 → 2" in {a["product_id"]: a for a in result["applied"]}["100011"]["note"]
+    assert db(world).execute("SELECT count(*) FROM journal WHERE batch='b1'").fetchone()[0] == 3
+
+
+def test_cart_set_never_lowers(world):
+    world.cart_lines = {"100001": 4}
+    result = world.service.cart_set([{"product_id": "100001", "quantity": 2, "reason": "habituel"}])
+    assert world.cart_lines == {"100001": 4} and result["applied"] == []
+    assert result["unchanged"][0]["product_id"] == "100001"
+
+
+def test_out_of_stock_flagged(world):
+    world.stock["100001"] = 1
+    result = world.service.cart_set([{"product_id": "100001", "quantity": 2, "reason": "habituel"}])
+    assert result["failed"][0]["rupture"] is True and result["failed"][0]["after"] == 1
+
+
+def test_undo_restores(world):
+    world.cart_lines = {"100011": 1}
+    world.service.cart_set([{"product_id": "100001", "quantity": 2, "reason": "habituel"},
+                            {"product_id": "100011", "quantity": 2, "reason": "habituel"}])
+    world.service.cart_undo()
+    assert world.cart_lines == {"100011": 1, "100001": 0}
+
+
+def test_cart_get_owner_and_stale(world):
+    world.cart_lines = {"100011": 1}
+    world.service.cart_set([{"product_id": "100001", "quantity": 2, "reason": "habituel"}])
+    world.service.now = lambda: NOW + dt.timedelta(days=9)
+    result = world.service.cart_get()
+    assert {line["product_id"]: line["owner"] for line in result["lines"]} == {"100011": "user", "100001": "agent"}
+    assert result["stale_agent_lines"] == ["100001"]
+
+
+def test_cart_get_clears_journal_after_order(world):
+    world.service.cart_set([{"product_id": "100001", "quantity": 2, "reason": "habituel"}])
+    world.cart_lines = {}
+    world.service.cart_get()
+    assert db(world).execute("SELECT count(*) FROM journal").fetchone()[0] == 0
+
+
+def test_feedback(world):
+    world.service.feedback("100001", "quantity", 3)
+    assert db(world).execute("SELECT kind, value FROM feedback").fetchone() == ("quantity", 3)
+    with pytest.raises(InvalidRequest):
+        world.service.feedback("100001", "delete_all")
+
+
+def test_auth_error(world):
+    world.fake.always_401 = True
+    with pytest.raises(AuthError):
+        world.service.search("beurre", 5)
