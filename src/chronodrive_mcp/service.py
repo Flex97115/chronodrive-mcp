@@ -1,7 +1,8 @@
 """Groceries operations for an agent: sync the history, habits, search, cart reads and target-quantity writes.
 
-Every write goes through cart rules (cart.py): quantities are target totals, never lowered, never on the user's own
-lines, and the last batch can be undone. Nothing here can order, book a slot or pay.
+Every write goes through cart rules (cart.py): filling the cart uses target totals, never lowered and never on the
+user's own lines (cart_set); exact quantities and removals only on the user's explicit request (cart_update); the last
+batch can be undone. Nothing here can order, book a slot or pay.
 """
 import datetime as dt
 import json
@@ -308,6 +309,43 @@ class Service:
         db.commit()
         return {"applied": applied, "unchanged": unchanged, "failed": failed,
                 "message": f"{len(applied)} ligne(s) ajoutée(s) ou augmentée(s), {len(failed)} en rupture ou en échec."}
+
+    def cart_update(self, items: list[dict], batch: str | None = None) -> dict:
+        """Exact quantities the USER asked for: lower, raise, or 0 to remove, on any line. items: [{product_id,
+        quantity (0-24)}]. Undoable with cart_undo like any other batch."""
+        if not isinstance(items, list) or not 0 < len(items) <= MAX_ITEMS:
+            raise InvalidRequest(f"Entre 1 et {MAX_ITEMS} produits par appel.")
+        targets = []
+        for i in items:
+            qty = i.get("quantity") if isinstance(i, dict) else None
+            if not isinstance(qty, int) or isinstance(qty, bool) or not 0 <= qty <= MAX_QUANTITY:
+                raise InvalidRequest(f"Quantité invalide (0 à {MAX_QUANTITY}) pour {i}.")
+            targets.append((_product_id(i.get("product_id")), qty))
+        batch = batch or uuid.uuid4().hex[:12]
+        db = self.db()
+        cart_id, lines, _ = self._current_cart(db)
+        applied, failed = [], []
+        at = self.now().isoformat(timespec="seconds")
+        for a in cartlib.plan_exact(lines, targets):
+            try:
+                answer = (self.client.change_quantity(cart_id, a.product_id, a.delta).get("content") or [{}])[0]
+            except ChronodriveError as e:
+                failed.append({"product_id": a.product_id, "rupture": False, "message": str(e)})
+                continue
+            got = int(answer.get("quantity", a.before) or 0)
+            if got != a.before:
+                db.execute("INSERT INTO journal VALUES (?,?,?,?,?,?)",
+                           (cart_id, a.product_id, a.before, got, at, batch))
+            if got == a.after:
+                applied.append({"product_id": a.product_id, "before": a.before, "after": got, "note": a.note})
+            else:
+                failed.append({"product_id": a.product_id, "rupture": got < a.after, "before": a.before,
+                               "after": got, "wanted": a.after,
+                               "message": f"Quantité obtenue : {got} au lieu de {a.after}."})
+        db.commit()
+        removed = sum(a["after"] == 0 for a in applied)
+        return {"applied": applied, "failed": failed,
+                "message": f"{len(applied)} ligne(s) modifiée(s) dont {removed} retirée(s), {len(failed)} en échec."}
 
     def cart_undo(self) -> dict:
         db = self.db()

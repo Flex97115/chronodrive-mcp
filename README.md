@@ -21,9 +21,12 @@ quantités), avant même d'atteindre le réseau, et un test le vérifie (`tests/
 Et pour votre panier :
 
 - les quantités demandées sont des **totaux visés**, jamais des ajouts : rien n'est doublé ;
-- l'agent ne **baisse ni ne retire jamais** une ligne que vous avez mise ; une ligne qu'il a ajoutée et que vous
-  modifiez devient la vôtre ;
-- son dernier ajout peut être **annulé** (`undo_last_cart_change`).
+- quand il remplit le panier (réassort, recettes), l'agent ne **baisse ni ne retire jamais** une ligne que vous avez
+  mise ; une ligne qu'il a ajoutée et que vous modifiez devient la vôtre ;
+- **vous pouvez gérer tout le panier depuis la conversation** : « enlève les pâtes », « mets un seul lait »… L'agent
+  fixe alors la quantité exacte (0 retire la ligne), y compris sur vos propres lignes, mais **seulement sur votre
+  demande explicite** (`update_cart_lines`) ;
+- son dernier changement peut être **annulé** (`undo_last_cart_change`).
 
 Il ne contourne aucune protection (pas de captcha, pas de navigateur automatisé) et respecte un rythme humain :
 **un appel par seconde au plus**, uniquement quand vous le lui demandez.
@@ -75,8 +78,9 @@ l'esprit que l'agent que vous utilisez lit vos achats pour vous aider (chez Anth
 | `search_products` | recherche dans le catalogue de votre magasin |
 | `product_alternatives` | remplaçants proposés par Chronodrive pour un produit en rupture |
 | `get_cart` | lignes du panier, qui les a mises (`user` / `agent`), ajouts anciens de l'agent |
-| `set_cart_quantities` | amène des produits à un **total** visé (jamais à la baisse) |
-| `undo_last_cart_change` | annule le dernier ajout de l'agent |
+| `set_cart_quantities` | amène des produits à un **total** visé (jamais à la baisse) : pour remplir le panier |
+| `update_cart_lines` | **quantité exacte** demandée par vous : baisser, augmenter, ou 0 pour retirer, sur n'importe quelle ligne |
+| `undo_last_cart_change` | annule le dernier changement de l'agent |
 | `record_feedback` | retient vos réponses (« j'en ai encore », « prends-en 3 », « plus jamais ») |
 | `query_history` | **SQL en lecture seule** sur votre historique local : vues `lignes` (avec le prix unitaire payé), `commandes`, `produits`, `retours` |
 | `product_details` | fiches produit en direct (1 à 5) : ingrédients, allergènes, origine, prix au kilo, prix le plus bas récent |
@@ -127,4 +131,5 @@ l'API sont dans [`docs/api-notes.md`](docs/api-notes.md).
 
 Unofficial MCP server (not affiliated with Chronodrive) that lets an AI agent prepare a Chronodrive grocery cart
 from your purchase habits and recipes. It **cannot order, book a slot or pay** (closed allow-list, tested); it uses
-target quantities, never lowers your own cart lines, and keeps your history locally. MIT licensed.
+target quantities when filling the cart (never lowering your own lines), exact quantities or removals only when you
+ask, and keeps your history locally. MIT licensed.

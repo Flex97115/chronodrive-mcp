@@ -8,6 +8,7 @@ from chronodrive_mcp.cart import (
     merge_wants,
     owner,
     plan_add,
+    plan_exact,
     plan_undo,
     stale_agent_lines,
 )
@@ -81,3 +82,13 @@ def test_stale_lines_after_7_days():
     lines = [Line("100001", 2), Line("100002", 1)]
     assert stale_agent_lines(journal, lines, NOW) == ["100001"]
     assert stale_agent_lines(journal, [Line("100001", 5), Line("100002", 1)], NOW) == []  # the user took it over
+
+
+def test_plan_exact_lowers_and_removes():
+    lines = [Line("100001", 3), Line("100002", 1)]
+    actions = plan_exact(lines, [("100001", 1), ("100002", 0), ("100003", 2)])
+    assert changes(actions) == {"100001": (3, 1), "100002": (1, 0), "100003": (0, 2)}
+
+
+def test_plan_exact_skips_unchanged_and_absent_removal():
+    assert plan_exact([Line("100001", 2)], [("100001", 2), ("100009", 0)]) == []

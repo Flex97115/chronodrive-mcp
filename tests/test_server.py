@@ -27,7 +27,7 @@ def test_tools_and_annotations(server):
     tools = {t.name: t for t in asyncio.run(srv.list_tools())}
     assert set(tools) == {"sync_history", "search_products", "product_alternatives", "get_cart",
                           "set_cart_quantities", "undo_last_cart_change", "record_feedback", "query_history",
-                          "product_details", "get_store", "list_stores", "set_store"}
+                          "product_details", "get_store", "list_stores", "set_store", "update_cart_lines"}
     assert "lignes(" in tools["query_history"].description
     for name in ("sync_history", "search_products", "product_alternatives", "get_cart", "query_history",
                  "product_details", "get_store", "list_stores"):
@@ -72,3 +72,11 @@ def test_query_history_through_mcp(server):
     assert not is_error and json.loads(text)["rows"] == [[5]]
     is_error, text = call(srv, "query_history", {"sql": "DELETE FROM orders"})
     assert is_error and "refusée" in text
+
+
+def test_update_cart_lines_through_mcp(server):
+    world, srv = server
+    world.cart_lines = {"100001": 3}
+    is_error, text = call(srv, "update_cart_lines", {"items": [{"product_id": "100001", "quantity": 0}]})
+    assert not is_error and world.cart_lines == {"100001": 0}
+    assert tuple(srv.instructions.split("update_cart_lines")[1:2])  # instructions mention it

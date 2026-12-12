@@ -1,5 +1,6 @@
-"""Pure cart rules: the agent asks for target totals, never lowers or removes the user's lines, and can undo its
-last batch.
+"""Pure cart rules: when filling the cart the agent asks for target totals and never lowers or removes the user's
+lines (plan_add); exact quantities, removals included, only on the user's explicit request (plan_exact); the last
+batch can be undone.
 
 A line belongs to the agent only while its quantity is exactly what the agent last set; any change by the user makes
 it the user's.
@@ -77,6 +78,18 @@ def plan_add(cart_id: str, lines: list[Line], journal: list[JournalRow], wants: 
             continue
         note = f"déjà {have} dans le panier, {have} → {w.quantity}" if have else ""
         actions.append(Action(w.product_id, have, w.quantity, note))
+    return actions
+
+
+def plan_exact(lines: list[Line], targets: list[tuple[str, int]]) -> list[Action]:
+    """Exact quantities asked by the user (lower, raise, 0 = remove), whoever put the line."""
+    current = {line.product_id: line.quantity for line in lines}
+    actions = []
+    for product_id, quantity in dict(targets).items():
+        have = current.get(product_id, 0)
+        if have != quantity:
+            note = "retiré du panier" if quantity == 0 else f"{have} → {quantity}"
+            actions.append(Action(product_id, have, quantity, note))
     return actions
 
 

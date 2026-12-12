@@ -133,3 +133,22 @@ def test_product_details(world):
     assert detail["flags"] == []
     with pytest.raises(InvalidRequest):
         world.service.details(["1", "2", "3", "4", "5", "6"])
+
+
+def test_update_cart_lines_sets_exact_quantities(world):
+    world.cart_lines = {"100001": 3, "100011": 1}  # both put by the user
+    result = world.service.cart_update([{"product_id": "100001", "quantity": 1},
+                                        {"product_id": "100011", "quantity": 0}], batch="u1")
+    assert world.cart_lines == {"100001": 1, "100011": 0}
+    assert {a["product_id"]: (a["before"], a["after"]) for a in result["applied"]} == {"100001": (3, 1),
+                                                                                       "100011": (1, 0)}
+    world.service.cart_undo()  # the explicit change can be undone like any other
+    assert world.cart_lines == {"100001": 3, "100011": 1}
+
+
+def test_update_cart_lines_validated(world):
+    with pytest.raises(InvalidRequest):
+        world.service.cart_update([{"product_id": "100001", "quantity": -1}])
+    with pytest.raises(InvalidRequest):
+        world.service.cart_update([])
+    assert world.fake.api_calls() == []
