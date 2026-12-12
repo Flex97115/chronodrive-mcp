@@ -64,3 +64,18 @@ def test_publish_excludes_journal_and_is_atomic(tmp_path):
     tables = {r[0] for r in pub.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert "journal" not in tables and {"orders", "order_lines", "products", "feedback"} <= tables
     assert pub.execute("SELECT count(*) FROM orders").fetchone()[0] == 1
+
+
+def test_published_copy_opens_read_only_in_a_read_only_directory(tmp_path):
+    db = store.open_db(tmp_path / "courses.db")
+    store.upsert_order(db, order(1), detail(1))
+    pub = tmp_path / "pub"
+    pub.mkdir()
+    store.publish(db, pub / "courses.db")
+    pub.chmod(0o555)  # the agent's sandbox mounts it read-only: no -wal/-shm can be created
+    try:
+        ro = sqlite3.connect(f"file:{pub / 'courses.db'}?mode=ro", uri=True)
+        assert ro.execute("SELECT count(*) FROM lignes").fetchone()[0] == 2
+        ro.close()
+    finally:
+        pub.chmod(0o755)

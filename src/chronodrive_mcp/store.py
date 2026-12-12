@@ -94,6 +94,7 @@ def publish(db: sqlite3.Connection, dest: Path) -> None:
             if name not in PUBLISHED:
                 out.execute(f'DROP TABLE "{name}"')
         out.commit()
+        out.execute("PRAGMA journal_mode=DELETE")  # readers may only have read access: no -wal/-shm files
         out.execute("VACUUM")
     finally:
         out.close()
