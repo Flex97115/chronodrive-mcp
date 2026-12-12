@@ -65,3 +65,13 @@ def test_check_stops_when_site_config_missing(tmp_path):
         else original(m, u, h, b)})
     steps = run_check(world.client())
     assert len(steps) == 1 and not steps[0].ok and "API_AUTH_CLIENT_ID" in steps[0].detail
+
+
+def test_blocked_access_is_not_a_site_change(tmp_path):
+    world = World(tmp_path)
+    original = world.fake.__call__
+    world.fake.__class__ = type("Blocked", (world.fake.__class__,), {
+        "__call__": lambda self, m, u, h, b: (403, {}, "<html>Attention Required</html>")
+        if u == "https://www.chronodrive.com/" else original(m, u, h, b)})
+    steps = run_check(world.client())
+    assert steps[0].blocked is True and "accès bloqué" in steps[0].detail.lower()

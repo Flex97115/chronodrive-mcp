@@ -61,4 +61,4 @@ promocodes, coupons, `PUT/PATCH /v1/customers/**`.
 
 ## Last verified
 
-2026-12-12, by hand. Since then: see the weekly check (`.github/workflows/weekly-check.yml`).
+2026-12-12, by hand. Since then: see the weekly check (README, « Vérification hebdomadaire »).

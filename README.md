@@ -86,13 +86,21 @@ Exemple : « Prépare les courses de la semaine et ajoute de quoi faire ce curry
 
 ## Vérification hebdomadaire
 
-`.github/workflows/weekly-check.yml` se connecte chaque lundi avec un **compte de test dédié** (panier vide, aucune
-commande), vérifie que la configuration du site, la connexion, l'historique, la recherche et le panier répondent
-toujours avec les champs attendus, puis ajoute et retire un produit. En cas d'échec, une issue est ouverte (ou
-complétée) avec l'étape et les champs qui ont changé ; elle est fermée quand tout repasse au vert.
+Chaque lundi, une machine à **connexion résidentielle** se connecte avec un **compte de test dédié** (panier vide,
+aucune commande), vérifie que la configuration du site, la connexion, l'historique, la recherche et le panier
+répondent toujours avec les champs attendus, puis ajoute et retire un produit. En cas d'échec, l'issue
+`site-change` est ouverte (ou complétée) avec l'étape et les champs qui ont changé ; elle est fermée quand tout
+repasse au vert. Elle ne tourne pas sur GitHub Actions : Chronodrive refuse les adresses de datacenter (HTTP 403),
+et un accès bloqué n'est jamais signalé comme un changement du site.
 
-En local : `chronodrive-mcp check` (lecture seule) ou `chronodrive-mcp check --roundtrip "eau minérale"` (compte de
-test au panier vide uniquement : il refuse sinon).
+```bash
+chronodrive-mcp check                                   # lecture seule
+chronodrive-mcp check --roundtrip "eau minérale" \
+    --github-issue Flex97115/chronodrive-mcp            # compte de test au panier vide ; jeton dans GITHUB_TOKEN
+```
+
+`--roundtrip` refuse de tourner si le panier n'est pas vide. Pour `--github-issue`, un jeton *fine-grained* limité
+au dépôt, avec la seule permission « Issues : lecture et écriture », suffit.
 
 ## Développement
 

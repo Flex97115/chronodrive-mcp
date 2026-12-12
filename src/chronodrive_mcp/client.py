@@ -59,6 +59,10 @@ class AuthError(ChronodriveError):
     pass
 
 
+class BlockedError(ChronodriveError):
+    """Chronodrive (Cloudflare) refuses this network: not a change of the site."""
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
@@ -126,6 +130,9 @@ class Client:
 
     def _read_config(self) -> dict[str, str]:
         status, _, html = self.transport("GET", WEB, {"Accept": "text/html"}, None)
+        if status in (403, 429):
+            raise BlockedError(f"Accès bloqué par Chronodrive depuis ce réseau (HTTP {status}) ; "
+                               "les adresses de datacenter sont souvent refusées.")
         if status != 200 or not isinstance(html, str):
             raise ChronodriveError(f"Page d'accueil Chronodrive illisible (HTTP {status}).")
         config = {}
@@ -203,6 +210,8 @@ class Client:
         status, _, payload = self.transport(method, url, headers, json.dumps(body).encode() if body else None)
         if status == 401:
             raise AuthError("Connexion à Chronodrive refusée (session expirée).")
+        if status in (403, 429):
+            raise BlockedError(f"Accès bloqué par Chronodrive (HTTP {status}) sur {path}.")
         if status >= 400:
             raise ChronodriveError(f"Chronodrive a répondu {status} sur {path}.")
         return payload if isinstance(payload, dict) else {}

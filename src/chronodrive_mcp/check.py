@@ -8,7 +8,7 @@ import json
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 
-from chronodrive_mcp.client import WEB, ChronodriveError, Client
+from chronodrive_mcp.client import WEB, BlockedError, ChronodriveError, Client
 
 EXPECTED = {
     "orders": {"content", "page"},
@@ -27,6 +27,7 @@ class Step:
     name: str
     ok: bool
     detail: str = ""
+    blocked: bool = False  # refused network (403/429): not a change of the site
 
 
 def _missing(kind: str, obj) -> str:
@@ -42,6 +43,9 @@ def run_check(client: Client, roundtrip_query: str | None = None) -> list[Step]:
     def step(name: str, fn: Callable[[], str]) -> bool:
         try:
             problem = fn() or ""
+        except BlockedError as e:
+            steps.append(Step(name, False, str(e), blocked=True))
+            return False
         except ChronodriveError as e:
             problem = str(e)
         except Exception as e:  # noqa: BLE001 — a contract check reports, it does not crash
@@ -49,7 +53,7 @@ def run_check(client: Client, roundtrip_query: str | None = None) -> list[Step]:
         steps.append(Step(name, not problem, problem))
         return not problem
 
-    if not step("configuration du site", lambda: (client._read_config(), "")[1]):
+    if not step("configuration du site", lambda: (client._read_config(), "")[1]) or steps[-1].blocked:
         return steps
     if not step("connexion", lambda: (client.login(), "")[1]):
         return steps
