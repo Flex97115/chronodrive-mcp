@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from chronodrive_mcp.client import AuthError, Client, Credentials
+from chronodrive_mcp.client import AuthError, ChronodriveError, Client, Credentials
 from tests.fakes import FakeChronodrive, fixture
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -120,3 +120,32 @@ def test_api_key_extracted_not_hardcoded():
     source = (ROOT / "src" / "chronodrive_mcp" / "client.py").read_text()
     assert not re.search(r'["\'][0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}["\']', source)
     assert "API_AUTH_CLIENT_ID" in source
+
+
+def test_site_override_applies_to_cached_session(tmp_path):
+    client, fake, _ = make(tmp_path)
+    fake.routes[("GET", "/v1/products")] = fixture("search.json")
+    client.search("beurre", 5)  # logs in: the account says 9999 / DRIVE
+    again = Client(fake, lambda: Credentials("a@b.fr", "pw"), tmp_path, clock=Clock().time, sleep=lambda s: None,
+                   site=("1016", "HOME_DELIVERY"))
+    again.search("beurre", 5)  # cached session, override must still win
+    headers = [h for _, u, h, _ in fake.calls if "/v1/products" in u][-1]
+    assert (headers["x-chronodrive-site-id"], headers["x-chronodrive-site-mode"]) == ("1016", "HOME_DELIVERY")
+    assert fake.logins == 1
+
+
+def test_cart_400_explains_the_store_mode(tmp_path):
+    client, fake, _ = make(tmp_path)
+    fake.routes[("GET", "/v1/customers/me/carts")] = {"__status__": 400}
+    original = fake.__call__
+
+    class Fake400(type(fake)):
+        def __call__(self, method, url, headers, body):
+            status, h, payload = original(method, url, headers, body)
+            if isinstance(payload, dict) and payload.get("__status__"):
+                return payload["__status__"], h, {}
+            return status, h, payload
+    fake.__class__ = Fake400
+    with pytest.raises(ChronodriveError) as err:
+        client.cart()
+    assert "CHRONODRIVE_SITE_MODE" in str(err.value) and "DRIVE" in str(err.value)

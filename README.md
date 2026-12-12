@@ -60,7 +60,7 @@ Claude Code : `claude mcp add chronodrive -e CHRONODRIVE_EMAIL=vous@exemple.fr -
 | `CHRONODRIVE_EMAIL` | e-mail du compte |
 | `CHRONODRIVE_PASSWORD_CMD` | **recommandé** : une commande qui affiche le mot de passe (`op read …`, `security find-generic-password -s chronodrive -w`, `pass chronodrive`) |
 | `CHRONODRIVE_PASSWORD` | à défaut, le mot de passe en clair (déconseillé) |
-| `CHRONODRIVE_SITE_ID`, `CHRONODRIVE_SITE_MODE` | facultatif : magasin et mode (`DRIVE`…) ; par défaut, ceux du compte |
+| `CHRONODRIVE_SITE_ID`, `CHRONODRIVE_SITE_MODE` | **recommandé** : votre magasin et votre mode (`DRIVE`, `HOME_DELIVERY`), comme choisis sur le site. Sans eux, le serveur prend le dernier magasin enregistré sur le compte, qui peut être en retard sur votre choix (le site le garde dans un cookie) : le panier répond alors 400 |
 | `CHRONODRIVE_STATE_DIR` | historique et session (par défaut `~/.local/state/chronodrive-mcp`, droits 0700) |
 
 Rien n'est envoyé ailleurs que sur chronodrive.com. Votre historique reste sur votre machine (SQLite). Gardez à

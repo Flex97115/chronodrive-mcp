@@ -106,6 +106,8 @@ class Client:
         self.sleep = sleep
         self._last_call: float | None = None
         self._session: dict | None = self._load_session()
+        if self._session is not None and self.site_override:  # the configured store wins over the cached one
+            self._session["site"] = {"id": self.site_override[0], "mode": self.site_override[1]}
 
     # --- session ---------------------------------------------------------------------------------------------
 
@@ -212,6 +214,12 @@ class Client:
             raise AuthError("Connexion à Chronodrive refusée (session expirée).")
         if status in (403, 429):
             raise BlockedError(f"Accès bloqué par Chronodrive (HTTP {status}) sur {path}.")
+        if status == 400 and path.startswith("/v1/customers/me/carts"):
+            mode = self._session["site"]["mode"]
+            raise ChronodriveError(
+                f"Chronodrive refuse de lire le panier en mode {mode} (HTTP 400) : le magasin ou le mode choisi sur le "
+                "site (Drive, Livraison…) ne correspond pas. Réglez CHRONODRIVE_SITE_ID et CHRONODRIVE_SITE_MODE "
+                "(par exemple DRIVE ou HOME_DELIVERY) comme sur le site.")
         if status >= 400:
             raise ChronodriveError(f"Chronodrive a répondu {status} sur {path}.")
         return payload if isinstance(payload, dict) else {}
