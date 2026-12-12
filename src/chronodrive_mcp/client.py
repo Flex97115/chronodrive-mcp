@@ -124,6 +124,8 @@ class Client:
             session = json.loads(self._session_file.read_text())
         except (OSError, ValueError):
             return None
+        if not set(API_KEYS) <= set(session.get("keys") or {}):  # written by an older version: log in again
+            return None
         return session if session.get("expires_at", 0) - TOKEN_MARGIN > self.clock() else None
 
     def _save_session(self, session: dict) -> None:

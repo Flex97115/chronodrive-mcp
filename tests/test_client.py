@@ -149,3 +149,14 @@ def test_cart_400_explains_the_store_mode(tmp_path):
     with pytest.raises(ChronodriveError) as err:
         client.cart()
     assert "CHRONODRIVE_SITE_MODE" in str(err.value) and "DRIVE" in str(err.value)
+
+
+def test_session_from_an_older_version_is_discarded(tmp_path):
+    import json
+    (tmp_path / "session.json").write_text(json.dumps({
+        "access_token": "old", "expires_at": 10_000, "site": {"id": "9999", "mode": "DRIVE"},
+        "keys": {"customers": "k", "products": "k", "carts": "k"}}))  # no "sites" / "cities" keys
+    client, fake, _ = make(tmp_path)
+    fake.routes[("GET", "/v1/sites/")] = {"id": "1016", "name": "X"}
+    client.site("1016")
+    assert fake.logins == 1
