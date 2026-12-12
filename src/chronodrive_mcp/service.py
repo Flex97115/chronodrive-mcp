@@ -14,11 +14,14 @@ from chronodrive_mcp import cart as cartlib
 from chronodrive_mcp import habits as habitslib
 from chronodrive_mcp import store
 from chronodrive_mcp.client import ChronodriveError, Client
+from chronodrive_mcp.query import run_query
 
 AVAILABLE = {"HIGH_STOCK", "MEDIUM_STOCK", "LOW_STOCK"}
 MAX_ITEMS = 80
 MAX_QUANTITY = 24
 FEEDBACK_KINDS = ("still_have", "quantity", "never", "alt_ok")
+FLAGS = {"isFrench": "français", "isLocal": "local", "isFirstPrice": "premier prix", "isAuchan": "marque distributeur",
+         "isSeasonal": "de saison", "isFresh": "frais", "isFrozen": "surgelé"}
 
 
 class InvalidRequest(ChronodriveError):
@@ -112,6 +115,11 @@ class Service:
         return {"new_orders": new, "habits": result,
                 "message": f"Historique à jour ({new} nouvelle(s) commande(s)) ; {socle} produits habituels."}
 
+    def query(self, sql: str) -> dict:
+        """Read-only SQL over the local history (views commandes, lignes, produits, retours)."""
+        self.db().close()  # creates the views in a database written by an older version
+        return run_query(self.db_path, sql)
+
     # --- catalog -----------------------------------------------------------------------------------------------
 
     def search(self, query: str, limit: int = 5) -> dict:
@@ -134,6 +142,25 @@ class Service:
             store.upsert_product(db, p)
         return {"products": [compact(p) for p in alts],
                 "message": f"{len(alts)} alternative(s) disponible(s)." if alts else "Aucune alternative proposée."}
+
+    def details(self, product_ids: list[str]) -> dict:
+        """Live product sheets to compare products: ingredients, allergens, origin, prices, a few flags."""
+        if not isinstance(product_ids, list) or not 0 < len(product_ids) <= 5:
+            raise InvalidRequest("Entre 1 et 5 produits à la fois.")
+        out = []
+        for pid in product_ids:
+            p = self.client.product(_product_id(pid))
+            ch = p.get("characteristics") or {}
+            desc = p.get("descriptions") or {}
+            flags = p.get("flags") or {}
+            allergens = [a.get("label") or a.get("name") for a in ch.get("allergens") or [] if isinstance(a, dict)]
+            out.append({**compact(p),
+                        "ingredients": ch.get("ingredients") or None, "origin": ch.get("origin") or None,
+                        "allergens": [a for a in allergens if a and "supprimer" not in a.lower()],
+                        "usage": desc.get("usage") or None, "storage": desc.get("conservation") or None,
+                        "lowest_recent_price": (p.get("prices") or {}).get("lastPeriodLowestPrice"),
+                        "flags": [name for key, name in FLAGS.items() if flags.get(key)]})
+        return {"products": out, "message": f"{len(out)} fiche(s) produit."}
 
     # --- cart --------------------------------------------------------------------------------------------------
 

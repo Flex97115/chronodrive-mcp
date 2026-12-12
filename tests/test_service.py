@@ -118,3 +118,18 @@ def test_auth_error(world):
     world.fake.always_401 = True
     with pytest.raises(AuthError):
         world.service.search("beurre", 5)
+
+
+def test_product_details(world):
+    world.history["products"]["100001"].update({
+        "characteristics": {"origin": "Italie", "ingredients": "Semoule de blé dur",
+                            "allergens": [{"label": "Gluten"}]},
+        "descriptions": {"usage": "Cuisson 11 min"},
+        "flags": {"isFrench": False, "isLocal": False, "isFirstPrice": False, "isAuchan": False, "isSeasonal": False},
+        "prices": {"defaultPrice": 2.09, "pricePerUnitMeasure": 4.18, "lastPeriodLowestPrice": 1.99}})
+    detail = world.service.details(["100001"])["products"][0]
+    assert detail["ingredients"] == "Semoule de blé dur" and detail["origin"] == "Italie"
+    assert detail["allergens"] == ["Gluten"] and detail["lowest_recent_price"] == 1.99
+    assert detail["flags"] == []
+    with pytest.raises(InvalidRequest):
+        world.service.details(["1", "2", "3", "4", "5", "6"])

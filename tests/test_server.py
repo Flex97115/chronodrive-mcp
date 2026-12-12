@@ -26,8 +26,11 @@ def test_tools_and_annotations(server):
     _, srv = server
     tools = {t.name: t for t in asyncio.run(srv.list_tools())}
     assert set(tools) == {"sync_history", "search_products", "product_alternatives", "get_cart",
-                          "set_cart_quantities", "undo_last_cart_change", "record_feedback"}
-    for name in ("sync_history", "search_products", "product_alternatives", "get_cart"):
+                          "set_cart_quantities", "undo_last_cart_change", "record_feedback", "query_history",
+                          "product_details"}
+    assert "lignes(" in tools["query_history"].description
+    for name in ("sync_history", "search_products", "product_alternatives", "get_cart", "query_history",
+                 "product_details"):
         assert tools[name].annotations.read_only_hint is True
     assert tools["set_cart_quantities"].annotations.read_only_hint is False
     assert not any(word in name for name in tools for word in ("order", "checkout", "pay", "slot"))
@@ -59,3 +62,13 @@ def test_chronodrive_error_becomes_tool_error(server):
     world.fake.always_401 = True
     is_error, text = call(srv, "search_products", {"query": "beurre"})
     assert is_error and "Connexion à Chronodrive refusée" in text
+
+
+def test_query_history_through_mcp(server):
+    world, srv = server
+    world.service.sync()
+    sql = "SELECT count(*) AS n FROM commandes WHERE statut = 'DELIVERED'"
+    is_error, text = call(srv, "query_history", {"sql": sql})
+    assert not is_error and json.loads(text)["rows"] == [[5]]
+    is_error, text = call(srv, "query_history", {"sql": "DELETE FROM orders"})
+    assert is_error and "refusée" in text

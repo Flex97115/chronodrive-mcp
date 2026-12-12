@@ -77,12 +77,22 @@ l'esprit que l'agent que vous utilisez lit vos achats pour vous aider (chez Anth
 | `set_cart_quantities` | amène des produits à un **total** visé (jamais à la baisse) |
 | `undo_last_cart_change` | annule le dernier ajout de l'agent |
 | `record_feedback` | retient vos réponses (« j'en ai encore », « prends-en 3 », « plus jamais ») |
+| `query_history` | **SQL en lecture seule** sur votre historique local : vues `lignes` (avec le prix unitaire payé), `commandes`, `produits`, `retours` |
+| `product_details` | fiches produit en direct (1 à 5) : ingrédients, allergènes, origine, prix au kilo, prix le plus bas récent |
 
 Le serveur donne à l'agent des consignes : demander avant d'ajouter les produits de base d'une recette (sel, huile,
 épices…), demander quand une quantité est ambiguë, proposer une alternative plutôt que l'ajouter en douce, et
 rappeler que c'est vous qui commandez.
 
-Exemple : « Prépare les courses de la semaine et ajoute de quoi faire ce curry pour 4 : *lien* ».
+Exemples :
+
+- « Prépare les courses de la semaine et ajoute de quoi faire ce curry pour 4 : *lien* » ;
+- « Quel produit j'achète le plus ? », « Comment a évolué le prix de mes pâtes ? », « Combien je dépense par mois ? »
+  (l'agent écrit une requête `query_history`) ;
+- « Trouve-moi une bonne sauce d'huître » (plusieurs recherches, puis `product_details` et une comparaison argumentée).
+
+`query_history` ouvre la base **en lecture seule** (SQLite `mode=ro`) et un filtre refuse toute écriture, `ATTACH` et
+`PRAGMA` ; une requête par appel, 200 lignes et 5 secondes au plus.
 
 ## Vérification hebdomadaire
 
