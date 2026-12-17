@@ -115,6 +115,40 @@ def test_feedback(world):
         world.service.feedback("100001", "delete_all")
 
 
+def test_feedback_remove_latest_only(world, tmp_path):
+    world.service.publish_to = tmp_path / "pub" / "history.db"
+    world.service.publish_to.parent.mkdir()
+    d = world.service.db()
+    for at, value in (("2026-01-01T10:00:00", 1), ("2026-01-02T10:00:00", 2), ("2026-01-03T10:00:00", 3)):
+        d.execute("INSERT INTO feedback VALUES (?,?,?,?)", (at, "100001", "quantity", value))
+    d.execute("INSERT INTO feedback VALUES (?,?,?,?)", ("2026-01-04T10:00:00", "100001", "never", None))
+    d.commit()
+    assert world.service.feedback_remove("100001", "quantity") == {"removed": True, "message": "C'est annulé."}
+    rows = d.execute("SELECT kind, value FROM feedback ORDER BY at").fetchall()
+    assert rows == [("quantity", 1), ("quantity", 2), ("never", None)]
+    published = sqlite3.connect(world.service.publish_to)
+    assert published.execute("SELECT count(*) FROM feedback").fetchone()[0] == 3
+
+
+def test_feedback_remove_nothing(world):
+    assert world.service.feedback_remove("100001", "never") == {"removed": False, "message": "Rien à annuler."}
+    world.service.feedback("100001", "never")
+    assert world.service.feedback_remove("100002", "never")["removed"] is False  # other product untouched
+    assert db(world).execute("SELECT count(*) FROM feedback").fetchone()[0] == 1
+    with pytest.raises(InvalidRequest):
+        world.service.feedback_remove("100001", "delete_all")
+    with pytest.raises(InvalidRequest):
+        world.service.feedback_remove("", "never")
+
+
+def test_feedback_remove_never_brings_product_back_in_habits_view(world):
+    world.service.sync()
+    world.service.feedback("100002", "never")
+    assert "100002" not in {i["product_id"] for i in world.service.habits_view()["items"]}
+    assert world.service.feedback_remove("100002", "never")["removed"] is True
+    assert "100002" in {i["product_id"] for i in world.service.habits_view()["items"]}
+
+
 def test_auth_error(world):
     world.fake.always_401 = True
     with pytest.raises(AuthError):

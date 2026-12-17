@@ -87,11 +87,13 @@ l'esprit que l'agent que vous utilisez lit vos achats pour vous aider (chez Anth
 
 ### Pièces et vue des habitudes (usage programmatique)
 
-Deux opérations de `Service` (pas des outils MCP) servent une application qui range vos habitudes par pièce :
+Trois opérations de `Service` (pas des outils MCP) servent une application qui range vos habitudes par pièce :
 
 - `set_room(product_id, room)` range un produit **avec historique d'achat** dans une pièce : `placard`, `frigo`,
   `congelateur`, `salle_de_bain`, `menage` ou `autre` (sinon `InvalidRequest`). Le rangement suit le produit même si
   Chronodrive change son identifiant ; il est publié avec la base (table `rooms`).
+- `feedback_remove(product_id, kind)` annule le **dernier** retour de ce type pour ce produit (par exemple pour
+  réafficher un produit écarté) et renvoie `{"removed": bool, "message"}`.
 - `habits_view()` renvoie `{"items": [...], "rooms": [{"id", "label"}]}` : les habitudes `socle` et `rythme_long`
   (jamais les achats ponctuels ni les produits écartés), triées par pièce puis par **score d'épuisement** décroissant,
   à partir de la base locale (aucun appel à Chronodrive). Chaque ligne donne `product_id`, `brand`, `label`, `pack`,

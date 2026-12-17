@@ -375,6 +375,20 @@ class Service:
         self._publish(db)
         return {"message": "C'est noté."}
 
+    def feedback_remove(self, product_id: str, kind: str) -> dict:
+        """Take back the latest feedback of this kind for this product."""
+        if kind not in FEEDBACK_KINDS:
+            raise InvalidRequest(f"Type de retour inconnu : {kind!r} (attendu : {', '.join(FEEDBACK_KINDS)}).")
+        product_id = _product_id(product_id)
+        db = self.db()
+        cur = db.execute("DELETE FROM feedback WHERE rowid = (SELECT rowid FROM feedback WHERE product_id=? AND kind=?"
+                         " ORDER BY at DESC, rowid DESC LIMIT 1)", (product_id, kind))
+        db.commit()
+        if not cur.rowcount:
+            return {"removed": False, "message": "Rien à annuler."}
+        self._publish(db)
+        return {"removed": True, "message": "C'est annulé."}
+
     def set_room(self, product_id: str, room: str) -> dict:
         if room not in ROOMS:
             raise InvalidRequest(f"Pièce inconnue : {room!r} (attendu : {', '.join(ROOMS)}).")
