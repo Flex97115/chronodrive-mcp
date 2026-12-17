@@ -79,3 +79,47 @@ def test_published_copy_opens_read_only_in_a_read_only_directory(tmp_path):
         ro.close()
     finally:
         pub.chmod(0o755)
+
+
+def stored_image(db, product_id):
+    return db.execute("SELECT image FROM products WHERE product_id=?", (product_id,)).fetchone()[0]
+
+
+def test_upsert_product_stores_image(tmp_path):
+    db = store.open_db(tmp_path / "courses.db")
+    product = fixture("search.json")["content"][0]
+    store.upsert_product(db, product)
+    assert stored_image(db, product["id"]) == "https://static1.chronodrive.com/img/PM/P/0/00/0P_100030.gif"
+
+
+def test_upsert_keeps_zoom_over_thumbnail(tmp_path):
+    db = store.open_db(tmp_path / "courses.db")
+    product = fixture("search.json")["content"][0]
+    zoom = "https://static1.chronodrive.com/img/PM/Z/0/00/0Z_100030.jpg"
+    store.upsert_product(db, {**product, "images": {"zooms": ["img/PM/Z/0/00/0Z_100030.jpg"]}})
+    store.upsert_product(db, product)  # search result: thumbnail only
+    assert stored_image(db, product["id"]) == zoom
+    store.upsert_product(db, {k: v for k, v in product.items() if k != "images"})  # no image at all
+    assert stored_image(db, product["id"]) == zoom
+
+
+def test_upsert_replaces_thumbnail_with_zoom(tmp_path):
+    db = store.open_db(tmp_path / "courses.db")
+    product = fixture("search.json")["content"][0]
+    store.upsert_product(db, product)
+    store.upsert_product(db, {**product, "images": {"zooms": ["img/PM/Z/0/00/0Z_100030.jpg"]}})
+    assert "/Z/" in stored_image(db, product["id"])
+
+
+def test_open_db_adds_image_column_to_old_db(tmp_path):
+    path = tmp_path / "courses.db"
+    old = sqlite3.connect(path)
+    old.execute("CREATE TABLE products (product_id TEXT PRIMARY KEY, brand TEXT, label TEXT, pack TEXT, price REAL, "
+                "stock TEXT, substitutions TEXT, last_seen TEXT)")
+    old.execute("INSERT INTO products VALUES ('1','b','l','p',1.0,'HIGH_STOCK','[]','2026-01-01')")
+    old.commit()
+    old.close()
+    db = store.open_db(path)
+    assert stored_image(db, "1") is None
+    store.upsert_product(db, fixture("search.json")["content"][0])
+    assert stored_image(db, "100030") is not None

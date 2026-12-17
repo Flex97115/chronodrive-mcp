@@ -37,7 +37,8 @@ def compact(product: dict) -> dict:
     return {"product_id": str(product.get("id")), "brand": labels.get("brandLabel"),
             "label": labels.get("productLabel"), "pack": labels.get("unitQuantityLabel"),
             "price": prices.get("defaultPrice"), "price_per_unit": prices.get("pricePerUnitMeasure"),
-            "available": product.get("stock") in AVAILABLE and product.get("isEligible", True) is not False}
+            "available": product.get("stock") in AVAILABLE and product.get("isEligible", True) is not False,
+            "image": store.image_url(product)}
 
 
 def _lines(c: dict) -> list[cartlib.Line]:

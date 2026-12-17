@@ -4,7 +4,8 @@ import sqlite3
 import pytest
 
 from chronodrive_mcp.client import AuthError
-from chronodrive_mcp.service import InvalidRequest
+from chronodrive_mcp.service import InvalidRequest, compact
+from tests.fakes import fixture
 from tests.world import NOW, World
 
 
@@ -152,3 +153,23 @@ def test_update_cart_lines_validated(world):
     with pytest.raises(InvalidRequest):
         world.service.cart_update([])
     assert world.fake.api_calls() == []
+
+
+def test_compact_has_image():
+    product = fixture("search.json")["content"][0]
+    assert compact(product)["image"] == "https://static1.chronodrive.com/img/PM/P/0/00/0P_100030.gif"
+
+
+def test_compact_prefers_zoom():
+    product = {"id": "1", "images": {"thumbnails": ["img/PM/P/0/93/0P_232593.gif"],
+                                     "views": ["img/PM/V/0/93/0V_232593.jpg"],
+                                     "zooms": ["img/PM/Z/0/93/0Z_232593.jpg"]}}
+    assert compact(product)["image"] == "https://static1.chronodrive.com/img/PM/Z/0/93/0Z_232593.jpg"
+    del product["images"]["zooms"]
+    assert compact(product)["image"] == "https://static1.chronodrive.com/img/PM/V/0/93/0V_232593.jpg"
+
+
+@pytest.mark.parametrize("images", [None, {}, {"thumbnails": [], "views": [], "zooms": []}])
+def test_compact_image_missing_is_none(images):
+    assert compact({"id": "1", "images": images})["image"] is None
+    assert compact({"id": "1"})["image"] is None

@@ -29,7 +29,12 @@
    "eans": [
     "0000000000000"
    ],
-   "isEligible": true
+   "isEligible": true,
+   "images": {
+    "thumbnails": [
+     "img/PM/P/0/00/0P_100030.gif"
+    ]
+   }
   },
   {
    "id": "100031",
@@ -54,7 +59,12 @@
    "eans": [
     "0000000000000"
    ],
-   "isEligible": true
+   "isEligible": true,
+   "images": {
+    "thumbnails": [
+     "img/PM/P/0/00/0P_100031.gif"
+    ]
+   }
   }
  ]
 }

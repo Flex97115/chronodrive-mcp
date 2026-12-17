@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS order_lines (
     total_amount REAL, PRIMARY KEY (order_id, product_id));
 CREATE TABLE IF NOT EXISTS products (
     product_id TEXT PRIMARY KEY, brand TEXT, label TEXT, pack TEXT, price REAL, stock TEXT,
-    substitutions TEXT, last_seen TEXT);
+    substitutions TEXT, last_seen TEXT, image TEXT);
 CREATE TABLE IF NOT EXISTS feedback (
     at TEXT NOT NULL, product_id TEXT NOT NULL,
     kind TEXT NOT NULL CHECK (kind IN ('still_have', 'quantity', 'never', 'alt_ok')), value INTEGER);
@@ -41,13 +41,17 @@ CREATE VIEW IF NOT EXISTS produits AS
 CREATE VIEW IF NOT EXISTS retours AS
     SELECT at AS date, product_id, kind AS type, value AS valeur FROM feedback;
 """
-PUBLISHED = ("orders", "order_lines", "products", "feedback", "meta")
+IMAGE_BASE = "https://static1.chronodrive.com/"
+PUBLISHED =("orders", "order_lines", "products", "feedback", "meta")
 
 
 def open_db(path: Path) -> sqlite3.Connection:
     db = sqlite3.connect(path)
     db.execute("PRAGMA journal_mode=WAL")
     db.executescript(SCHEMA)
+    if "image" not in {row[1] for row in db.execute("PRAGMA table_info(products)")}:
+        db.execute("ALTER TABLE products ADD COLUMN image TEXT")
+        db.commit()
     return db
 
 
@@ -66,14 +70,30 @@ def upsert_order(db: sqlite3.Connection, order: dict, detail: dict) -> bool:
     return not known
 
 
+def image_url(product: dict) -> str | None:
+    """Best photo available: zoom (700 px, product details only), then view, then the search thumbnail."""
+    images = product.get("images") or {}
+    for key in ("zooms", "views", "thumbnails"):
+        paths = images.get(key) or []
+        if paths and paths[0]:
+            return IMAGE_BASE + paths[0]
+    return None
+
+
 def upsert_product(db: sqlite3.Connection, product: dict) -> None:
+    """Store the product's labels. A stored zoom photo is never replaced by a lower resolution one (or by none)."""
     labels = product.get("labels") or {}
+    image = image_url(product)
     db.execute(
-        "INSERT OR REPLACE INTO products VALUES (?,?,?,?,?,?,?,?)",
+        "INSERT INTO products VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(product_id) DO UPDATE SET "
+        "brand=excluded.brand, label=excluded.label, pack=excluded.pack, price=excluded.price, "
+        "stock=excluded.stock, substitutions=excluded.substitutions, last_seen=excluded.last_seen, "
+        "image=CASE WHEN excluded.image IS NULL OR products.image LIKE '%/Z/%' AND excluded.image NOT LIKE '%/Z/%' "
+        "THEN products.image ELSE excluded.image END",
         (str(product["id"]), labels.get("brandLabel"), labels.get("productLabel"), labels.get("unitQuantityLabel"),
          (product.get("prices") or {}).get("defaultPrice"), product.get("stock"),
          json.dumps([str(s["id"]) for s in product.get("substitutionProducts") or [] if s.get("id")]),
-         dt.datetime.now(dt.UTC).isoformat(timespec="seconds")))
+         dt.datetime.now(dt.UTC).isoformat(timespec="seconds"), image))
     db.commit()
 
 
