@@ -85,6 +85,20 @@ l'esprit que l'agent que vous utilisez lit vos achats pour vous aider (chez Anth
 | `query_history` | **SQL en lecture seule** sur votre historique local : vues `lignes` (avec le prix unitaire payé), `commandes`, `produits`, `retours` |
 | `product_details` | fiches produit en direct (1 à 5) : ingrédients, allergènes, origine, prix au kilo, prix le plus bas récent |
 
+### Pièces et vue des habitudes (usage programmatique)
+
+Deux opérations de `Service` (pas des outils MCP) servent une application qui range vos habitudes par pièce :
+
+- `set_room(product_id, room)` range un produit **avec historique d'achat** dans une pièce : `placard`, `frigo`,
+  `congelateur`, `salle_de_bain`, `menage` ou `autre` (sinon `InvalidRequest`). Le rangement suit le produit même si
+  Chronodrive change son identifiant ; il est publié avec la base (table `rooms`).
+- `habits_view()` renvoie `{"items": [...], "rooms": [{"id", "label"}]}` : les habitudes `socle` et `rythme_long`
+  (jamais les achats ponctuels ni les produits écartés), triées par pièce puis par **score d'épuisement** décroissant,
+  à partir de la base locale (aucun appel à Chronodrive). Chaque ligne donne `product_id`, `brand`, `label`, `pack`,
+  `image`, `room` (ou `null`), `score`, `usual_quantity`, `quantity_ambiguous`, `status` et `available`.
+  Le score vaut jours depuis le dernier achat / intervalle médian entre achats : 0,5 à mi-parcours, 1 quand on rachète
+  d'habitude, 0 sans intervalle connu ou après « j'en ai encore ».
+
 Le serveur donne à l'agent des consignes : demander avant d'ajouter les produits de base d'une recette (sel, huile,
 épices…), demander quand une quantité est ambiguë, proposer une alternative plutôt que l'ajouter en douce, et
 rappeler que c'est vous qui commandez.

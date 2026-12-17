@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS journal (
     cart_id TEXT NOT NULL, product_id TEXT NOT NULL, quantity_before INTEGER NOT NULL,
     quantity_after INTEGER NOT NULL, at TEXT NOT NULL, batch TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS rooms (key TEXT PRIMARY KEY, room TEXT NOT NULL);
 
 -- Views for exploring the history (French names: they are what the agent queries; see query.py).
 CREATE VIEW IF NOT EXISTS commandes AS
@@ -42,7 +43,7 @@ CREATE VIEW IF NOT EXISTS retours AS
     SELECT at AS date, product_id, kind AS type, value AS valeur FROM feedback;
 """
 IMAGE_BASE = "https://static1.chronodrive.com/"
-PUBLISHED =("orders", "order_lines", "products", "feedback", "meta")
+PUBLISHED = ("orders", "order_lines", "products", "feedback", "meta", "rooms")
 
 
 def open_db(path: Path) -> sqlite3.Connection:

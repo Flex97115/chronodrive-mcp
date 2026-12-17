@@ -19,6 +19,9 @@ from chronodrive_mcp.client import ChronodriveError, Client
 from chronodrive_mcp.query import run_query
 
 AVAILABLE = {"HIGH_STOCK", "MEDIUM_STOCK", "LOW_STOCK"}
+ROOMS = ("placard", "frigo", "congelateur", "salle_de_bain", "menage", "autre")
+ROOM_LABELS = {"placard": "Placard", "frigo": "Frigo", "congelateur": "Congélateur", "salle_de_bain": "Salle de bain",
+               "menage": "Ménage", "autre": "Autre"}
 MAX_ITEMS = 80
 MAX_QUANTITY = 24
 FEEDBACK_KINDS = ("still_have", "quantity", "never", "alt_ok")
@@ -371,3 +374,35 @@ class Service:
         db.commit()
         self._publish(db)
         return {"message": "C'est noté."}
+
+    def set_room(self, product_id: str, room: str) -> dict:
+        if room not in ROOMS:
+            raise InvalidRequest(f"Pièce inconnue : {room!r} (attendu : {', '.join(ROOMS)}).")
+        product_id = _product_id(product_id)
+        db = self.db()
+        key = self._habit_key(db, product_id)
+        db.execute("INSERT INTO rooms VALUES (?,?) ON CONFLICT(key) DO UPDATE SET room=excluded.room", (key, room))
+        db.commit()
+        self._publish(db)
+        return {"message": f"Rangé dans {ROOM_LABELS[room]}."}
+
+    @staticmethod
+    def _habit_key(db, product_id: str) -> str:
+        """Habit key of a product that appears in an order line (same grouping as compute_habits)."""
+        if not db.execute("SELECT 1 FROM order_lines WHERE product_id=?", (product_id,)).fetchone():
+            raise InvalidRequest("Ce produit n'a pas d'historique d'achat.")
+        row = db.execute("SELECT brand, label, pack FROM products WHERE product_id=?", (product_id,)).fetchone()
+        return habitslib.product_key(*row) if row else f"id:{product_id}"
+
+    def habits_view(self) -> dict:
+        db = self.db()
+        rooms = dict(db.execute("SELECT key, room FROM rooms"))
+        stock = dict(db.execute("SELECT product_id, stock FROM products"))
+        images = dict(db.execute("SELECT product_id, image FROM products"))
+        items = [{"product_id": h.product_id, "brand": h.brand, "label": h.label, "pack": h.pack,
+                  "image": images.get(h.product_id), "room": rooms.get(h.key), "score": round(h.score, 2),
+                  "usual_quantity": h.usual_quantity, "quantity_ambiguous": h.quantity_ambiguous,
+                  "status": h.status, "available": stock.get(h.product_id) is None or stock[h.product_id] in AVAILABLE}
+                 for h in habitslib.compute_habits(db, self.now().date()) if h.status in ("socle", "rythme_long")]
+        items.sort(key=lambda i: (ROOMS.index(i["room"]) if i["room"] else len(ROOMS), -i["score"]))
+        return {"items": items, "rooms": [{"id": r, "label": ROOM_LABELS[r]} for r in ROOMS]}

@@ -33,6 +33,7 @@ class Habit:
     quantity_ambiguous: bool
     status: Status
     due: bool
+    score: float  # exhaustion: days since last purchase / median interval (1.0 = usually bought again now)
 
 
 def product_key(brand: str, label: str, pack: str) -> str:
@@ -94,16 +95,17 @@ def compute_habits(db: sqlite3.Connection, today: dt.date) -> list[Habit]:
 
         last = days[-1]
         due = median is not None and (today - last).days >= DUE_FACTOR * median
+        score = (today - last).days / median if median else 0.0
         for at, kind, value in notes:
             if kind == "never" and at >= last:  # buying it again later cancels a "never"
                 status = "ecarte"
             elif kind == "still_have" and at > last:
-                due = False
+                due, score = False, 0.0
             elif kind == "quantity" and value:
                 quantity, ambiguous = int(value), False
 
         brand, label, pack = products.get(latest_pid, ("", "", ""))
         result.append(Habit(key=key, product_id=latest_pid, brand=brand, label=label, pack=pack, orders_seen=seen,
                             last_bought=last, median_interval_days=median, usual_quantity=quantity,
-                            quantity_ambiguous=ambiguous, status=status, due=due))
+                            quantity_ambiguous=ambiguous, status=status, due=due, score=score))
     return sorted(result, key=lambda h: (-h.orders_seen, h.key))

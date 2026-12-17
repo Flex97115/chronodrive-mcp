@@ -173,3 +173,65 @@ def test_compact_prefers_zoom():
 def test_compact_image_missing_is_none(images):
     assert compact({"id": "1", "images": images})["image"] is None
     assert compact({"id": "1"})["image"] is None
+
+
+def test_set_room_unknown_room_refused(world):
+    world.service.sync()
+    with pytest.raises(InvalidRequest, match="Pièce inconnue"):
+        world.service.set_room("100001", "garage")
+
+
+def test_set_room_product_without_history_refused(world):
+    world.service.sync()
+    with pytest.raises(InvalidRequest, match="historique"):
+        world.service.set_room("555555", "frigo")
+
+
+def test_set_room_persists_and_published(world, tmp_path):
+    world.service.publish_to = tmp_path / "pub" / "history.db"
+    world.service.publish_to.parent.mkdir()
+    world.service.sync()
+    assert world.service.set_room("100001", "congelateur") == {"message": "Rangé dans Congélateur."}
+    assert world.service.set_room("100001", "placard")["message"] == "Rangé dans Placard."  # re-assigning replaces
+    assert db(world).execute("SELECT room FROM rooms").fetchall() == [("placard",)]
+    assert sqlite3.connect(world.service.publish_to).execute("SELECT room FROM rooms").fetchall() == [("placard",)]
+
+
+def test_habits_view_excludes_never_and_once(world):
+    world.service.sync()
+    world.service.feedback("100002", "never")
+    ids = {i["product_id"] for i in world.service.habits_view()["items"]}
+    assert "100001" in ids and "100002" not in ids  # ecarte
+    assert "100020" not in ids  # ponctuel
+
+
+def test_habits_view_item_shape_and_rooms(world):
+    world.service.sync()
+    view = world.service.habits_view()
+    pasta = next(i for i in view["items"] if i["product_id"] == "100001")
+    assert pasta == {"product_id": "100001", "brand": "MARQUE A", "label": "Pâtes farfalle", "pack": "500 g",
+                     "image": None, "room": None, "score": pasta["score"], "usual_quantity": 2,
+                     "quantity_ambiguous": False, "status": "socle", "available": True}
+    assert isinstance(pasta["score"], float) and pasta["score"] == round(pasta["score"], 2)
+    assert view["rooms"][0] == {"id": "placard", "label": "Placard"} and len(view["rooms"]) == 6
+
+
+def test_habits_view_sorted_by_room_then_score(world):
+    world.service.sync()
+    for pid, room in (("100001", "frigo"), ("100003", "frigo"), ("100004", "placard")):
+        world.service.set_room(pid, room)
+    items = world.service.habits_view()["items"]
+    order = ["placard", "frigo", None]
+    assert [i["room"] for i in items] == sorted((i["room"] for i in items), key=order.index)
+    frigo = [i["score"] for i in items if i["room"] == "frigo"]
+    assert len(frigo) == 2 and frigo == sorted(frigo, reverse=True)
+
+
+def test_habits_view_unavailable_flag(world):
+    world.service.sync()
+    with sqlite3.connect(world.service.db_path) as conn:
+        conn.execute("UPDATE products SET stock='OUT_OF_STOCK' WHERE product_id='100001'")
+        conn.execute("UPDATE products SET stock=NULL WHERE product_id='100003'")
+    items = {i["product_id"]: i for i in world.service.habits_view()["items"]}
+    assert items["100001"]["available"] is False
+    assert items["100003"]["available"] is True  # unknown stock counts as available

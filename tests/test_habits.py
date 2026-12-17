@@ -92,3 +92,24 @@ def test_id_change_matched_by_key(db):
 def test_product_key_normalizes():
     assert habits.product_key("MARQUE F", "Crème dessert", "4 x 100 g") == \
         habits.product_key("marque f", "Creme  dessert", "4 x 100 g")
+
+
+def test_score_half_interval(db):
+    for oid, day in (("92000010", "2026-11-14"), ("92000011", "2026-11-28")):  # bought every 14 days
+        store.upsert_order(db, {"id": oid, "status": "DELIVERED", "createdAt": f"{day}T10:00:00Z"},
+                           {"items": [{"productId": "100002", "quantity": 1}]})
+    rice = by_id(habits.compute_habits(db, dt.date(2026, 12, 5)), "100002")  # last bought 7 days ago
+    assert rice.median_interval_days == 14 and rice.score == 0.5
+
+
+def test_score_zero_without_interval(db):
+    once = by_id(habits.compute_habits(db, TODAY), "100020")
+    assert once.median_interval_days is None and once.score == 0.0
+
+
+def test_score_zero_after_still_have(db):
+    later = dt.date(2027, 2, 2)
+    assert by_id(habits.compute_habits(db, later), "100011").score > 0.9
+    db.execute("INSERT INTO feedback VALUES ('2027-01-15T10:00:00', '100011', 'still_have', NULL)")
+    db.commit()
+    assert by_id(habits.compute_habits(db, later), "100011").score == 0.0
