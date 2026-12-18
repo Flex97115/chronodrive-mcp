@@ -7,6 +7,7 @@ Nothing here can order, book a slot or pay.
 """
 import datetime as dt
 import json
+import logging
 import sqlite3
 import uuid
 from collections.abc import Callable
@@ -18,6 +19,8 @@ from chronodrive_mcp import habits as habitslib
 from chronodrive_mcp import store
 from chronodrive_mcp.client import BlockedError, ChronodriveError, Client
 from chronodrive_mcp.query import run_query
+
+log = logging.getLogger(__name__)
 
 AVAILABLE = {"HIGH_STOCK", "MEDIUM_STOCK", "LOW_STOCK"}
 ROOMS = ("placard", "frigo", "congelateur", "salle_de_bain", "menage", "autre")
@@ -46,6 +49,10 @@ def compact(product: dict) -> dict:
             "price": prices.get("defaultPrice"), "price_per_unit": prices.get("pricePerUnitMeasure"),
             "available": product.get("stock") in AVAILABLE and product.get("isEligible", True) is not False,
             "image": store.image_url(product)}
+
+
+def _dict(value) -> dict:
+    return value if isinstance(value, dict) else {}
 
 
 def _lines(c: dict) -> list[cartlib.Line]:
@@ -305,7 +312,11 @@ class Service:
         for item in cart.get("items") or []:
             product = item.get("product") if isinstance(item, dict) else None
             if isinstance(product, dict) and product.get("id") and isinstance(product.get("labels"), dict):
-                store.upsert_product(db, product)
+                try:
+                    store.upsert_product(db, product)
+                except (TypeError, ValueError, AttributeError, KeyError, sqlite3.Error):  # never fails the read
+                    log.warning("cart product %s not stored", str(product.get("id"))[:20], exc_info=True)
+        cart = {**cart, "items": [i for i in cart.get("items") or [] if isinstance(i, dict)]}
         cart_id, lines, journal = self._current_cart(db, cart)
         out = []
         for line in lines:
@@ -314,12 +325,15 @@ class Service:
                              (line.product_id,)).fetchone()
             if row:
                 entry.update(brand=row[0], label=row[1], pack=row[2])
-            price = row[3] if row and isinstance(row[3], int | float) else None
+            price = row[3] if row and isinstance(row[3], int | float) and not isinstance(row[3], bool) else None
             entry.update(price=price, line_total=round(price * line.quantity, 2) if price is not None else None,
                          image=row[4] if row else None)
             out.append(entry)
         result = {"lines": out}
-        if all(e["line_total"] is not None for e in out):
+        amount = _dict(cart.get("amounts")).get("totalCartAmount")
+        if isinstance(amount, int | float) and not isinstance(amount, bool):
+            result["total"] = round(amount, 2)  # Chronodrive's own total (promotions included)
+        elif all(e["line_total"] is not None for e in out):
             result["total"] = round(sum(e["line_total"] for e in out), 2)
         stale = cartlib.stale_agent_lines(journal, lines, self.now())
         return {**result, "stale_agent_lines": stale, "store": self._store_summary(),

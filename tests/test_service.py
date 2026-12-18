@@ -8,7 +8,7 @@ from chronodrive_mcp import service as servicelib
 from chronodrive_mcp.client import AuthError
 from chronodrive_mcp.service import InvalidRequest, compact
 from tests.fakes import fixture
-from tests.world import NOW, World
+from tests.world import CART_ID, NOW, World
 
 
 @pytest.fixture
@@ -398,3 +398,24 @@ def test_cart_get_never_fails_on_unknown_product(world):
 
 def test_cart_get_empty_cart_total_zero(world):
     assert world.service.cart_get()["total"] == 0
+
+
+
+def test_cart_get_survives_malformed_products(world):
+    world.fake.routes[("GET", "/v1/customers/me/carts")] = {"content": [{"id": CART_ID, "items": [
+        {"quantity": 1, "product": {"id": "100040", "labels": "Lait", "images": "x"}},
+        {"quantity": 2, "product": {"id": "100041", "labels": {"productLabel": "Yaourt"}, "prices": [1],
+                                    "images": {"thumbnails": "img/x.gif"}, "substitutionProducts": "no"}},
+        "garbage"]}]}
+    result = world.service.cart_get()
+    assert [(line["product_id"], line["price"]) for line in result["lines"]] == [("100040", None), ("100041", None)]
+    assert result["lines"][1]["label"] == "Yaourt"
+
+
+def test_cart_get_total_prefers_the_cart_amount(world):
+    cart = fixture("cart_items.json")
+    cart["content"][0]["amounts"]["totalCartAmount"] = 13.99  # a promotion: Chronodrive's own total wins
+    world.fake.routes[("GET", "/v1/customers/me/carts")] = cart
+    assert world.service.cart_get()["total"] == 13.99
+    cart["content"][0]["amounts"]["totalCartAmount"] = True  # not a number: the computed total
+    assert world.service.cart_get()["total"] == 14.45

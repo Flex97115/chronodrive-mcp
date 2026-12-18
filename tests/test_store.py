@@ -123,3 +123,26 @@ def test_open_db_adds_image_column_to_old_db(tmp_path):
     assert stored_image(db, "1") is None
     store.upsert_product(db, fixture("search.json")["content"][0])
     assert stored_image(db, "100030") is not None
+
+
+def test_partial_product_keeps_stored_fields(tmp_path):
+    """A cart product with labels only never erases the stored price, stock or substitutions."""
+    db = store.open_db(tmp_path / "courses.db")
+    store.upsert_product(db, fixture("search.json")["content"][0])
+    labels = {"productLabel": "Beurre demi-sel AOP", "brandLabel": "MARQUE L", "unitQuantityLabel": "250 g"}
+    store.upsert_product(db, {"id": "100030", "labels": labels})
+    row = db.execute("SELECT label, price, stock, substitutions, image FROM products "
+                     "WHERE product_id='100030'").fetchone()
+    assert row == ("Beurre demi-sel AOP", 2.65, "HIGH_STOCK", '["100099"]',
+                   "https://static1.chronodrive.com/img/PM/P/0/00/0P_100030.gif")
+
+
+def test_malformed_product_fields_are_ignored(tmp_path):
+    db = store.open_db(tmp_path / "courses.db")
+    store.upsert_product(db, {"id": "7", "labels": {"productLabel": "X"}, "images": ["a"], "prices": "1.2",
+                              "substitutionProducts": ["8", {"id": 9}], "stock": 5})
+    row = db.execute("SELECT label, price, stock, substitutions, image FROM products WHERE product_id='7'").fetchone()
+    assert row == ("X", None, None, '["9"]', None)
+    store.upsert_product(db, {"id": "7", "labels": {"productLabel": "X"}, "prices": {"defaultPrice": True},
+                              "images": {"thumbnails": [42]}})
+    assert db.execute("SELECT price, image FROM products WHERE product_id='7'").fetchone() == (None, None)

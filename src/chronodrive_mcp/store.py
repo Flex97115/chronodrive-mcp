@@ -71,30 +71,45 @@ def upsert_order(db: sqlite3.Connection, order: dict, detail: dict) -> bool:
     return not known
 
 
+def _dict(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _text(value) -> str | None:
+    return value if isinstance(value, str) else None
+
+
 def image_url(product: dict) -> str | None:
     """Best photo available: zoom (700 px, product details only), then view, then the search thumbnail."""
-    images = product.get("images") or {}
+    images = _dict(product.get("images"))
     for key in ("zooms", "views", "thumbnails"):
-        paths = images.get(key) or []
-        if paths and paths[0]:
+        paths = images.get(key)
+        if isinstance(paths, list) and paths and isinstance(paths[0], str) and paths[0]:
             return IMAGE_BASE + paths[0]
     return None
 
 
 def upsert_product(db: sqlite3.Connection, product: dict) -> None:
-    """Store the product's labels. A stored zoom photo is never replaced by a lower resolution one (or by none)."""
-    labels = product.get("labels") or {}
-    image = image_url(product)
+    """Store the product's labels. Fields the product does not carry (or carries malformed: a partial product from
+    the cart) keep their stored value; a stored zoom photo is never replaced by a lower resolution one (or by none)."""
+    labels = _dict(product.get("labels"))
+    price = _dict(product.get("prices")).get("defaultPrice")
+    if not isinstance(price, int | float) or isinstance(price, bool):
+        price = None
+    subs = product.get("substitutionProducts")
+    substitutions = (json.dumps([str(s["id"]) for s in subs if isinstance(s, dict) and s.get("id")])
+                     if isinstance(subs, list) else None)
     db.execute(
         "INSERT INTO products VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(product_id) DO UPDATE SET "
-        "brand=excluded.brand, label=excluded.label, pack=excluded.pack, price=excluded.price, "
-        "stock=excluded.stock, substitutions=excluded.substitutions, last_seen=excluded.last_seen, "
+        "brand=COALESCE(excluded.brand, products.brand), label=COALESCE(excluded.label, products.label), "
+        "pack=COALESCE(excluded.pack, products.pack), price=COALESCE(excluded.price, products.price), "
+        "stock=COALESCE(excluded.stock, products.stock), "
+        "substitutions=COALESCE(excluded.substitutions, products.substitutions), last_seen=excluded.last_seen, "
         "image=CASE WHEN excluded.image IS NULL OR products.image LIKE '%/Z/%' AND excluded.image NOT LIKE '%/Z/%' "
         "THEN products.image ELSE excluded.image END",
-        (str(product["id"]), labels.get("brandLabel"), labels.get("productLabel"), labels.get("unitQuantityLabel"),
-         (product.get("prices") or {}).get("defaultPrice"), product.get("stock"),
-         json.dumps([str(s["id"]) for s in product.get("substitutionProducts") or [] if s.get("id")]),
-         dt.datetime.now(dt.UTC).isoformat(timespec="seconds"), image))
+        (str(product["id"]), _text(labels.get("brandLabel")), _text(labels.get("productLabel")),
+         _text(labels.get("unitQuantityLabel")), price, _text(product.get("stock")), substitutions,
+         dt.datetime.now(dt.UTC).isoformat(timespec="seconds"), image_url(product)))
     db.commit()
 
 
