@@ -115,7 +115,8 @@ def build_server(service: Service) -> MCPServer:
 
     @server.tool(annotations=read)
     def get_cart() -> dict:
-        """Current cart lines with owner ('user' or 'agent') and stale_agent_lines (added by the agent > 7 days ago)."""
+        """Current cart lines with owner ('user' or 'agent'), labels, image, unit price and line_total; total when
+        every line has a price; stale_agent_lines (added by the agent > 7 days ago)."""
         return call(service.cart_get)
 
     @server.tool(annotations=write)

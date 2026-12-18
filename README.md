@@ -77,7 +77,7 @@ l'esprit que l'agent que vous utilisez lit vos achats pour vous aider (chez Anth
 | `sync_history` | récupère les nouvelles commandes et renvoie vos habitudes : `socle` (presque toujours), `rythme_long` (toutes les quelques commandes), quantité habituelle, quantité ambiguë, probablement épuisé, disponibilité ; complète au passage les photos manquantes (60 fiches produit au plus par synchronisation) |
 | `search_products` | recherche dans le catalogue de votre magasin |
 | `product_alternatives` | remplaçants proposés par Chronodrive pour un produit en rupture |
-| `get_cart` | lignes du panier, qui les a mises (`user` / `agent`), ajouts anciens de l'agent |
+| `get_cart` | lignes du panier, qui les a mises (`user` / `agent`), ajouts anciens de l'agent ; pour chaque ligne marque, libellé, format, photo (`image`), prix unitaire (`price`) et total de la ligne (`line_total`), et le **total** du panier quand toutes les lignes ont un prix. Les produits décrits par le panier sont enregistrés dans la base locale (même jamais commandés) ; un produit inconnu garde `price`, `line_total` et `image` à `null`, sans erreur |
 | `set_cart_quantities` | amène des produits à un **total** visé (jamais à la baisse) : pour remplir le panier |
 | `update_cart_lines` | **quantité exacte** demandée par vous : baisser, augmenter, ou 0 pour retirer, sur n'importe quelle ligne |
 | `undo_last_cart_change` | annule le dernier changement de l'agent |

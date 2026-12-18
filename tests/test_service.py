@@ -354,3 +354,47 @@ def test_sync_backfill_stops_when_blocked(world):
     live = {h["product_id"] for h in result["habits"] if h["status"] == "socle" or h["due"]}
     assert len([pid for pid in product_lookups(world) if pid not in live]) == 1
     assert result["photos"]["added"] == 0
+
+
+# --- cart read: photo, prices and total ---------------------------------------------------------------------------
+
+def test_cart_get_lines_carry_photo_price_and_total(world):
+    world.fake.routes[("GET", "/v1/customers/me/carts")] = fixture("cart_items.json")
+    result = world.service.cart_get()
+    milk, yogurt = result["lines"]
+    assert milk == {"product_id": "100040", "quantity": 2, "owner": "user", "brand": "MARQUE P",
+                    "label": "Lait demi-écrémé", "pack": "6 x 1 L", "price": 6.3, "line_total": 12.6,
+                    "image": "https://static1.chronodrive.com/img/PM/P/0/40/0P_100040.gif"}
+    assert yogurt["price"] == 1.85 and yogurt["line_total"] == 1.85 and yogurt["image"] is None
+    assert result["total"] == 14.45
+
+
+def test_cart_get_stores_cart_products(world):
+    world.fake.routes[("GET", "/v1/customers/me/carts")] = fixture("cart_items.json")
+    world.service.cart_get()
+    row = db(world).execute("SELECT brand, label, pack, price, image FROM products "
+                            "WHERE product_id='100040'").fetchone()
+    assert row == ("MARQUE P", "Lait demi-écrémé", "6 x 1 L", 6.3,
+                   "https://static1.chronodrive.com/img/PM/P/0/40/0P_100040.gif")
+
+
+def test_cart_get_bare_items_keep_stored_labels(world):
+    world.service.sync()  # stores the history's products with their labels and prices
+    world.cart_lines = {"100001": 3}  # the cart's product carries only its id
+    result = world.service.cart_get()
+    (line,) = result["lines"]
+    assert (line["label"], line["brand"], line["price"], line["line_total"]) == ("Pâtes farfalle", "MARQUE A", 2.09,
+                                                                                 6.27)
+    assert result["total"] == 6.27
+
+
+def test_cart_get_never_fails_on_unknown_product(world):
+    world.cart_lines = {"100777": 1}  # never seen: no label, no price, no photo
+    result = world.service.cart_get()
+    assert result["lines"] == [{"product_id": "100777", "quantity": 1, "owner": "user", "price": None,
+                                "line_total": None, "image": None}]
+    assert "total" not in result
+
+
+def test_cart_get_empty_cart_total_zero(world):
+    assert world.service.cart_get()["total"] == 0

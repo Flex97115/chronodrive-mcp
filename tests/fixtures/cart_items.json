@@ -1,0 +1,60 @@
+{
+ "content": [
+  {
+   "id": "00000000-0000-4000-8000-000000000001",
+   "items": [
+    {
+     "quantity": 2,
+     "wishedQuantity": 2,
+     "clientOrigin": "WEB",
+     "product": {
+      "id": "100040",
+      "labels": {
+       "productLabel": "Lait demi-écrémé",
+       "brandLabel": "MARQUE P",
+       "unitQuantityLabel": "6 x 1 L",
+       "ticketLabel": "MARQUE P Lait demi-écrémé"
+      },
+      "prices": {
+       "defaultPrice": 6.3,
+       "pricePerUnitMeasure": 1.05
+      },
+      "stock": "HIGH_STOCK",
+      "isEligible": true,
+      "images": {
+       "thumbnails": [
+        "img/PM/P/0/40/0P_100040.gif"
+       ]
+      }
+     }
+    },
+    {
+     "quantity": 1,
+     "wishedQuantity": 1,
+     "clientOrigin": "SEARCH",
+     "product": {
+      "id": "100041",
+      "labels": {
+       "productLabel": "Yaourt nature",
+       "brandLabel": "MARQUE Q",
+       "unitQuantityLabel": "4 x 125 g"
+      },
+      "prices": {
+       "defaultPrice": 1.85
+      },
+      "stock": "LOW_STOCK"
+     }
+    }
+   ],
+   "amounts": {
+    "totalCartAmount": 14.45
+   },
+   "recipes": [],
+   "coupons": {
+    "content": []
+   },
+   "hasUnavailableProducts": false,
+   "isOrdered": false
+  }
+ ]
+}

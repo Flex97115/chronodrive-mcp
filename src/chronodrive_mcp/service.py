@@ -284,8 +284,8 @@ class Service:
 
     # --- cart --------------------------------------------------------------------------------------------------
 
-    def _current_cart(self, db):
-        c = self.client.cart()
+    def _current_cart(self, db, cart: dict | None = None):
+        c = cart if cart is not None else self.client.cart()
         cart_id, lines = str(c["id"]), _lines(c)
         journal = [cartlib.JournalRow(ci, p, b, a, dt.datetime.fromisoformat(at), batch)
                    for ci, p, b, a, at, batch in db.execute("SELECT * FROM journal")]
@@ -296,19 +296,33 @@ class Service:
         return cart_id, lines, journal
 
     def cart_get(self) -> dict:
+        """The cart lines with owner, labels, photo, unit price and line total; "total" when every line has a price.
+
+        Products the cart payload describes (labels) are stored first, so a product never ordered is known too; a
+        line whose product is unknown keeps price, line_total and image at None (never an error)."""
         db = self.db()
-        cart_id, lines, journal = self._current_cart(db)
-        labels = {}
+        cart = self.client.cart()
+        for item in cart.get("items") or []:
+            product = item.get("product") if isinstance(item, dict) else None
+            if isinstance(product, dict) and product.get("id") and isinstance(product.get("labels"), dict):
+                store.upsert_product(db, product)
+        cart_id, lines, journal = self._current_cart(db, cart)
+        out = []
         for line in lines:
-            row = db.execute("SELECT brand, label, pack FROM products WHERE product_id=?",
+            entry = {"product_id": line.product_id, "quantity": line.quantity, "owner": cartlib.owner(line, journal)}
+            row = db.execute("SELECT brand, label, pack, price, image FROM products WHERE product_id=?",
                              (line.product_id,)).fetchone()
             if row:
-                labels[line.product_id] = {"brand": row[0], "label": row[1], "pack": row[2]}
+                entry.update(brand=row[0], label=row[1], pack=row[2])
+            price = row[3] if row and isinstance(row[3], int | float) else None
+            entry.update(price=price, line_total=round(price * line.quantity, 2) if price is not None else None,
+                         image=row[4] if row else None)
+            out.append(entry)
+        result = {"lines": out}
+        if all(e["line_total"] is not None for e in out):
+            result["total"] = round(sum(e["line_total"] for e in out), 2)
         stale = cartlib.stale_agent_lines(journal, lines, self.now())
-        return {"lines": [{"product_id": line.product_id, "quantity": line.quantity,
-                           "owner": cartlib.owner(line, journal), **labels.get(line.product_id, {})}
-                          for line in lines],
-                "stale_agent_lines": stale, "store": self._store_summary(),
+        return {**result, "stale_agent_lines": stale, "store": self._store_summary(),
                 "message": f"{len(lines)} produit(s) dans le panier"
                            + (f", dont {len(stale)} ajouté(s) par l'agent il y a plus de 7 jours." if stale else ".")}
 
