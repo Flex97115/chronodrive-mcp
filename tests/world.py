@@ -15,6 +15,7 @@ class World:
         self.cart_lines: dict[str, int] = {}
         self.stock: dict[str, int] = {}
         self.missing: set[str] = set()
+        self.images: dict[str, str] = {}  # product id -> zoom path served by the product details
         self.history = fixture("history.json")
         self.search_results = fixture("search.json")
         f = self.fake
@@ -63,4 +64,6 @@ class World:
             return {"__status__": 404}
         p = self.history["products"].get(pid) or {"labels": {"brandLabel": "X", "productLabel": pid,
                                                              "unitQuantityLabel": "1"}, "stock": "HIGH_STOCK"}
+        if pid in self.images:
+            p = {**p, "images": {"zooms": [self.images[pid]]}}
         return {"id": pid, **p}

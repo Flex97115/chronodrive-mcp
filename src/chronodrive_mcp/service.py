@@ -16,7 +16,7 @@ from pathlib import Path
 from chronodrive_mcp import cart as cartlib
 from chronodrive_mcp import habits as habitslib
 from chronodrive_mcp import store
-from chronodrive_mcp.client import ChronodriveError, Client
+from chronodrive_mcp.client import BlockedError, ChronodriveError, Client
 from chronodrive_mcp.query import run_query
 
 AVAILABLE = {"HIGH_STOCK", "MEDIUM_STOCK", "LOW_STOCK"}
@@ -24,6 +24,9 @@ ROOMS = ("placard", "frigo", "congelateur", "salle_de_bain", "menage", "autre")
 ROOM_LABELS = {"placard": "Placard", "frigo": "Frigo", "congelateur": "Congélateur", "salle_de_bain": "Salle de bain",
                "menage": "Ménage", "autre": "Autre"}
 MAX_ITEMS = 80
+MAX_PHOTO_BACKFILL = 60  # product sheets fetched per sync to fill missing photos (the client throttles each call)
+PHOTO_BATCH = 5
+STATUS_RANK = {"socle": 0, "rythme_long": 1, "ponctuel": 2, "ecarte": 3}
 MAX_QUANTITY = 24
 FEEDBACK_KINDS = ("still_have", "quantity", "never", "alt_ok")
 MODES = {"DRIVE": "Drive (retrait)", "HOME_DELIVERY": "Livraison à domicile"}
@@ -94,6 +97,7 @@ class Service:
         db = self.db()
         client = self.client
         new = 0
+        had_photo = {pid for pid, image in db.execute("SELECT product_id, image FROM products") if image}
         for order in client.orders(1, 50).get("content") or []:
             if order.get("status") not in ("DELIVERED", "CANCELED"):
                 continue
@@ -103,13 +107,16 @@ class Service:
             store.upsert_order(db, order, client.order(str(order["id"])))
             new += order["status"] == "DELIVERED"
         pids = [r[0] for r in db.execute("SELECT DISTINCT product_id FROM order_lines")]
+        looked_up = set()
         for pid in store.missing_products(db, pids):
+            looked_up.add(pid)
             try:
                 store.upsert_product(db, client.product(pid))
             except ChronodriveError:
                 continue
         result = []
-        for h in habitslib.compute_habits(db, self.now().date()):
+        habits = habitslib.compute_habits(db, self.now().date())
+        for h in habits:
             if h.status not in ("socle", "rythme_long"):
                 continue
             entry = {"product_id": h.product_id, "brand": h.brand, "label": h.label, "pack": h.pack,
@@ -118,6 +125,7 @@ class Service:
                      "quantity_ambiguous": h.quantity_ambiguous, "due": h.due, "introuvable": False,
                      "available": None}
             if h.status == "socle" or h.due:
+                looked_up.add(h.product_id)
                 try:
                     product = client.product(h.product_id)
                     store.upsert_product(db, product)
@@ -125,12 +133,43 @@ class Service:
                 except ChronodriveError:
                     entry["introuvable"] = True
             result.append(entry)
+        photos = self._backfill_photos(db, habits, looked_up, had_photo)
         db.execute("INSERT OR REPLACE INTO meta VALUES ('last_sync', ?)", (self.now().isoformat(timespec="seconds"),))
         db.commit()
         self._publish(db)
         socle = sum(e["status"] == "socle" for e in result)
-        return {"new_orders": new, "habits": result, "store": self._store_summary(),
-                "message": f"Historique à jour ({new} nouvelle(s) commande(s)) ; {socle} produits habituels."}
+        message = f"Historique à jour ({new} nouvelle(s) commande(s)) ; {socle} produits habituels."
+        if photos["added"] or photos["missing"]:
+            message += f" {photos['added']} photo(s) ajoutée(s), {photos['missing']} encore sans photo."
+        return {"new_orders": new, "habits": result, "store": self._store_summary(), "photos": photos,
+                "message": message}
+
+    def _backfill_photos(self, db, habits: list[habitslib.Habit], looked_up: set[str], had_photo: set[str]) -> dict:
+        """Fetch the product sheets of habit products stored without a photo (regular habits first).
+
+        Products stored before the image column, or only seen in order details, have none. At most
+        MAX_PHOTO_BACKFILL sheets per sync, by batches of PHOTO_BATCH; a failed lookup is skipped, a refusal
+        (HTTP 403/429) ends the backfill until the next sync. Never fails the sync. "added" counts the habit
+        photos gained during this sync (live availability checks included).
+        """
+        images = dict(db.execute("SELECT product_id, image FROM products"))
+        ranked = sorted((h for h in habits if not images.get(h.product_id) and h.product_id not in looked_up),
+                        key=lambda h: STATUS_RANK.get(h.status, len(STATUS_RANK)))
+        todo = [h.product_id for h in ranked][:MAX_PHOTO_BACKFILL]
+        try:
+            for start in range(0, len(todo), PHOTO_BATCH):
+                for pid in todo[start:start + PHOTO_BATCH]:
+                    try:
+                        store.upsert_product(db, self.client.product(pid))
+                    except BlockedError:
+                        raise
+                    except ChronodriveError:
+                        continue
+        except BlockedError:
+            pass
+        images = dict(db.execute("SELECT product_id, image FROM products"))
+        with_photo = {h.product_id for h in habits if images.get(h.product_id)}
+        return {"added": len(with_photo - had_photo), "missing": len(habits) - len(with_photo)}
 
     def query(self, sql: str) -> dict:
         """Read-only SQL over the local history (views commandes, lignes, produits, retours)."""

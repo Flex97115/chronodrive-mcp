@@ -74,7 +74,7 @@ l'esprit que l'agent que vous utilisez lit vos achats pour vous aider (chez Anth
 | Outil | Effet |
 |---|---|
 | `get_store`, `list_stores`, `set_store` | votre magasin et votre mode (Drive, Livraison) : l'agent le confirme avec vous, cherche les magasins près d'une ville et **retient votre choix** — vous n'avez jamais besoin d'un identifiant |
-| `sync_history` | récupère les nouvelles commandes et renvoie vos habitudes : `socle` (presque toujours), `rythme_long` (toutes les quelques commandes), quantité habituelle, quantité ambiguë, probablement épuisé, disponibilité |
+| `sync_history` | récupère les nouvelles commandes et renvoie vos habitudes : `socle` (presque toujours), `rythme_long` (toutes les quelques commandes), quantité habituelle, quantité ambiguë, probablement épuisé, disponibilité ; complète au passage les photos manquantes (60 fiches produit au plus par synchronisation) |
 | `search_products` | recherche dans le catalogue de votre magasin |
 | `product_alternatives` | remplaçants proposés par Chronodrive pour un produit en rupture |
 | `get_cart` | lignes du panier, qui les a mises (`user` / `agent`), ajouts anciens de l'agent |

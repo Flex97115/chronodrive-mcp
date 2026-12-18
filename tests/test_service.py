@@ -3,6 +3,8 @@ import sqlite3
 
 import pytest
 
+from chronodrive_mcp import habits as habitslib
+from chronodrive_mcp import service as servicelib
 from chronodrive_mcp.client import AuthError
 from chronodrive_mcp.service import InvalidRequest, compact
 from tests.fakes import fixture
@@ -280,3 +282,75 @@ def test_habits_view_unavailable_flag(world):
     items = {i["product_id"]: i for i in world.service.habits_view()["items"]}
     assert items["100001"]["available"] is False
     assert items["100003"]["available"] is True  # unknown stock counts as available
+
+
+# --- photo backfill (products stored before the image column, or only seen in order details) ---------------------
+
+def habit_images(world):
+    images = dict(db(world).execute("SELECT product_id, image FROM products"))
+    with sqlite3.connect(world.service.db_path) as conn:
+        habits = habitslib.compute_habits(conn, NOW.date())
+    return {h.product_id: images.get(h.product_id) for h in habits}, {h.product_id: h.status for h in habits}
+
+
+def product_lookups(world):
+    return [u.split("?")[0].rsplit("/", 1)[1] for _, u in world.fake.api_calls() if "/v1/products/" in u]
+
+
+def test_sync_backfills_missing_photos(world):
+    world.service.sync()
+    assert not any(habit_images(world)[0].values())
+    world.images = {"100001": "img/PM/Z/0/01/0Z_100001.jpg", "100020": "img/PM/Z/0/20/0Z_100020.jpg"}
+    world.fake.calls.clear()
+    result = world.service.sync()
+    images, _ = habit_images(world)
+    assert images["100001"] == "https://static1.chronodrive.com/img/PM/Z/0/01/0Z_100001.jpg"
+    assert images["100020"].endswith("0Z_100020.jpg")  # a one-off purchase gets its photo too
+    assert result["photos"] == {"added": 2, "missing": len(images) - 2}
+    assert "2 photo(s) ajoutée(s)" in result["message"]
+    assert len(product_lookups(world)) == len(set(product_lookups(world)))  # each product asked once per sync
+
+
+def test_sync_backfill_skips_products_with_a_photo(world):
+    world.images = {pid: f"img/PM/Z/0/00/0Z_{pid}.jpg" for pid in world.history["products"]}
+    world.service.sync()
+    world.fake.calls.clear()
+    result = world.service.sync()
+    assert result["photos"] == {"added": 0, "missing": 0}
+    live = {h["product_id"] for h in result["habits"] if h["status"] == "socle" or h["due"]}
+    assert set(product_lookups(world)) <= live  # only the live availability checks, no backfill lookup
+    assert "photo" not in result["message"]
+
+
+def test_sync_backfill_is_capped_and_serves_habits_first(world, monkeypatch):
+    monkeypatch.setattr(servicelib, "MAX_PHOTO_BACKFILL", 1)
+    world.service.sync()
+    world.images = {pid: f"img/PM/Z/0/00/0Z_{pid}.jpg" for pid in world.history["products"]}
+    world.fake.calls.clear()
+    result = world.service.sync()
+    live = {h["product_id"] for h in result["habits"] if h["status"] == "socle" or h["due"]}
+    backfilled = [pid for pid in product_lookups(world) if pid not in live]
+    _, status = habit_images(world)
+    assert len(backfilled) == 1 and status[backfilled[0]] == "rythme_long"  # before the one-off purchases
+    images, _ = habit_images(world)
+    assert result["photos"]["missing"] == sum(v is None for v in images.values()) > 0
+
+
+def test_sync_photo_lookup_failure_never_fails_the_sync(world):
+    world.service.sync()
+    world.images = {"100001": "img/PM/Z/0/01/0Z_100001.jpg"}
+    world.missing = {"100003", "100020"}
+    result = world.service.sync()
+    images, _ = habit_images(world)
+    assert result["new_orders"] == 0 and result["photos"]["added"] == 1
+    assert result["photos"]["missing"] == len(images) - 1
+
+
+def test_sync_backfill_stops_when_blocked(world):
+    world.service.sync()
+    world.fake.calls.clear()
+    world.fake.routes[("GET", "/v1/products/")] = {"__status__": 429}
+    result = world.service.sync()  # the live checks see "introuvable"; the backfill gives up after one refusal
+    live = {h["product_id"] for h in result["habits"] if h["status"] == "socle" or h["due"]}
+    assert len([pid for pid in product_lookups(world) if pid not in live]) == 1
+    assert result["photos"]["added"] == 0
