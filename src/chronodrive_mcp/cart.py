@@ -3,13 +3,19 @@ lines (plan_add); exact quantities, removals included, only on the user's explic
 batch can be undone.
 
 A line belongs to the agent only while its quantity is exactly what the agent last set; any change by the user makes
-it the user's.
+it the user's. Batches named "ui-..." are the user's own gestures made in an app (journaled so the app can show and
+correct them): they never make a line the agent's, and undo never touches them.
 """
 import datetime as dt
 from dataclasses import dataclass
 from typing import Literal
 
 STALE_AFTER = dt.timedelta(days=7)
+USER_BATCH_PREFIX = "ui-"  # cart changes the user made in an app, not the agent
+
+
+def user_batch(batch: str) -> bool:
+    return batch.startswith(USER_BATCH_PREFIX)
 
 
 @dataclass(frozen=True)
@@ -66,7 +72,8 @@ def _latest(journal: list[JournalRow], product_id: str) -> JournalRow | None:
 
 def owner(line: Line, journal: list[JournalRow]) -> Literal["user", "agent"]:
     last = _latest(journal, line.product_id)
-    return "agent" if last is not None and last.quantity_after == line.quantity else "user"
+    agent = last is not None and not user_batch(last.batch) and last.quantity_after == line.quantity
+    return "agent" if agent else "user"
 
 
 def plan_add(cart_id: str, lines: list[Line], journal: list[JournalRow], wants: list[Want]) -> list[Action]:
@@ -94,7 +101,8 @@ def plan_exact(lines: list[Line], targets: list[tuple[str, int]]) -> list[Action
 
 
 def plan_undo(cart_id: str, lines: list[Line], journal: list[JournalRow]) -> list[Action]:
-    rows = [r for r in journal if r.cart_id == cart_id]
+    """Undo the agent's latest batch (the user's app gestures are skipped: they are not the agent's to undo)."""
+    rows = [r for r in journal if r.cart_id == cart_id and not user_batch(r.batch)]
     if not rows:
         return []
     batch = max(rows, key=lambda r: r.at).batch

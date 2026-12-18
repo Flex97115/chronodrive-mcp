@@ -181,6 +181,17 @@ def test_update_cart_lines_sets_exact_quantities(world):
     assert world.cart_lines == {"100001": 3, "100011": 1}
 
 
+def test_undo_leaves_app_gestures_alone(world):
+    world.cart_lines = {"100011": 1}
+    world.service.cart_set([{"product_id": "100001", "quantity": 2, "reason": "habituel"}], batch="b1")
+    world.service.cart_update([{"product_id": "100011", "quantity": 3}], batch="ui-0123abcd")  # Géry in the app
+    owners = {line["product_id"]: line["owner"] for line in world.service.cart_get()["lines"]}
+    assert owners == {"100011": "user", "100001": "agent"}
+    undone = world.service.cart_undo()["undone"]
+    assert [u["product_id"] for u in undone] == ["100001"]  # the agent's batch, not the later app gesture
+    assert world.cart_lines == {"100011": 3, "100001": 0}
+
+
 def test_update_cart_lines_validated(world):
     with pytest.raises(InvalidRequest):
         world.service.cart_update([{"product_id": "100001", "quantity": -1}])

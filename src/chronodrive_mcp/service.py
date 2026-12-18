@@ -1,8 +1,9 @@
 """Groceries operations for an agent: sync the history, habits, search, cart reads and target-quantity writes.
 
 Every write goes through cart rules (cart.py): filling the cart uses target totals, never lowered and never on the
-user's own lines (cart_set); exact quantities and removals only on the user's explicit request (cart_update); the last
-batch can be undone. Nothing here can order, book a slot or pay.
+user's own lines (cart_set); exact quantities and removals only on the user's explicit request (cart_update); the
+agent's last batch can be undone (batches named "ui-..." are the user's app gestures: never undone, see cart.py).
+Nothing here can order, book a slot or pay.
 """
 import datetime as dt
 import json
@@ -316,7 +317,7 @@ class Service:
 
     def cart_update(self, items: list[dict], batch: str | None = None) -> dict:
         """Exact quantities the USER asked for: lower, raise, or 0 to remove, on any line. items: [{product_id,
-        quantity (0-24)}]. Undoable with cart_undo like any other batch."""
+        quantity (0-24)}]. Undoable with cart_undo, unless the batch is a "ui-..." app gesture."""
         if not isinstance(items, list) or not 0 < len(items) <= MAX_ITEMS:
             raise InvalidRequest(f"Entre 1 et {MAX_ITEMS} produits par appel.")
         targets = []

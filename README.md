@@ -100,6 +100,10 @@ Trois opérations de `Service` (pas des outils MCP) servent une application qui 
   `image`, `room` (ou `null`), `score`, `usual_quantity`, `quantity_ambiguous`, `status` et `available`.
   Le score vaut jours depuis le dernier achat / intervalle médian entre achats : 0,5 à mi-parcours, 1 quand on rachète
   d'habitude, 0 sans intervalle connu ou après « j'en ai encore ».
+- Les changements faits par l'utilisateur dans une telle application passent par `cart_update(items, batch=...)` avec
+  un lot dont le nom commence par `ui-` : ces lignes restent **les siennes** (`owner` = `user`, jamais signalées comme
+  ajouts anciens de l'agent) et `cart_undo` / `undo_last_cart_change` ne les annule jamais (il annule le dernier lot
+  de l'agent). Un agent ne doit donc pas nommer ses propres lots `ui-…`.
 
 Le serveur donne à l'agent des consignes : demander avant d'ajouter les produits de base d'une recette (sel, huile,
 épices…), demander quand une quantité est ambiguë, proposer une alternative plutôt que l'ajouter en douce, et

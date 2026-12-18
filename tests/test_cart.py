@@ -68,6 +68,20 @@ def test_undo_only_last_batch():
     assert changes(actions) == {"100002": (1, 0)}
 
 
+def test_app_batch_lines_belong_to_the_user():
+    assert owner(Line("100001", 2), [row("100001", 0, 2, batch="ui-3f2a")]) == "user"
+    old = [row("100001", 0, 2, batch="ui-3f2a", at=NOW - dt.timedelta(days=8))]
+    assert stale_agent_lines(old, [Line("100001", 2)], NOW) == []
+
+
+def test_undo_skips_app_batches():
+    journal = [row("100001", 0, 2, batch="b1"),
+               row("100002", 0, 1, batch="ui-3f2a", at=NOW + dt.timedelta(minutes=5))]
+    actions = plan_undo(CART, [Line("100001", 2), Line("100002", 1)], journal)
+    assert changes(actions) == {"100001": (2, 0)}  # the latest agent batch, never the app gesture
+    assert plan_undo(CART, [Line("100002", 1)], [row("100002", 0, 1, batch="ui-3f2a")]) == []
+
+
 def test_journal_reset_on_new_cart_id():
     assert journal_valid("other-cart", [Line("100001", 2)], [row("100001", 0, 2)]) is False
     assert journal_valid(CART, [Line("100001", 2)], [row("100001", 0, 2)]) is True
